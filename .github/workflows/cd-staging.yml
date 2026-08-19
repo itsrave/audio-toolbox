@@ -60,7 +60,7 @@ jobs:
 
       - name: Ensure ECR repository exists
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}/ecr
-        run: terragrunt apply -auto-approve --backend-bootstrap
+        run: terragrunt run --backend-bootstrap -- apply -auto-approve
 
       - name: Build and push image (tagged with the Git SHA and the semver tag)
         uses: docker/build-push-action@v6
@@ -79,7 +79,7 @@ jobs:
 
       - name: Apply infrastructure and roll out the service
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
-        run: terragrunt run-all apply --backend-bootstrap
+        run: terragrunt run --all --backend-bootstrap -- apply
 
       - name: Wait for the ECS deployment to stabilize
         run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
