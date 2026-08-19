@@ -15,6 +15,18 @@ tasks:
       - task --list
     silent: true
 
+  dev:
+    desc: Start the local stack (Docker Compose + hot reload) and wait for /health
+    cmds:
+      - task: up
+
+  serve:
+    desc: Run the API locally with hot reload (uvicorn, no Docker)
+    deps: [venv]
+    dir: src
+    cmds:
+      - ../{{.VENV}}/bin/uvicorn main:app --host 0.0.0.0 --port {{.PORT}} --reload
+
   up:
     desc: Spin up the local dev env (Docker Compose + hot reload)
     cmds:
@@ -76,13 +88,6 @@ tasks:
     status:
       - test -x {{.VENV}}/bin/python
 
-  dev:
-    desc: Run the API locally with hot reload (no Docker)
-    deps: [venv]
-    dir: src
-    cmds:
-      - ../{{.VENV}}/bin/uvicorn main:app --host 0.0.0.0 --port {{.PORT}} --reload
-
   test:
     desc: Run the test suite
     deps: [venv]
@@ -93,6 +98,53 @@ tasks:
     desc: Build the production image for the host architecture
     cmds:
       - "{{.DOCKER}} build -f docker/Dockerfile -t audio-toolbox:local ."
+
+  lint:
+    desc: Run all linters (black, isort, terraform fmt, tflint, hadolint)
+    cmds:
+      - task: lint:py
+      - task: lint:tf
+      - task: lint:docker
+
+  lint:py:
+    desc: Check Python formatting (black + isort, no changes made)
+    deps: [venv]
+    cmds:
+      - "{{.VENV}}/bin/black --check src"
+      - "{{.VENV}}/bin/isort --check-only src"
+
+  lint:tf:
+    desc: Check Terraform formatting and run tflint across the modules
+    cmds:
+      - terraform fmt -check -recursive iac/terraform
+      - |
+        tflint --init --config="$PWD/iac/terraform/.tflint.hcl" >/dev/null
+        for m in networking ecr alb eks; do
+          echo "tflint: $m"
+          tflint --chdir="iac/terraform/modules/$m" --config="$PWD/iac/terraform/.tflint.hcl"
+        done
+
+  lint:docker:
+    desc: Lint the Dockerfile with hadolint (via Docker; uses .hadolint.yaml)
+    cmds:
+      - '{{.DOCKER}} run --rm -i -v "$PWD:/repo" -w /repo hadolint/hadolint hadolint docker/Dockerfile'
+
+  fmt:
+    desc: Auto-format Python (black, isort) and Terraform (terraform fmt)
+    deps: [venv]
+    cmds:
+      - "{{.VENV}}/bin/black src"
+      - "{{.VENV}}/bin/isort src"
+      - terraform fmt -recursive iac/terraform
+
+  tf-plan:
+    desc: "Terragrunt plan for an environment (ENV=dev|staging|production; default dev)"
+    dir: 'iac/terragrunt/{{.ENV | default "dev"}}'
+    preconditions:
+      - sh: 'test -d "{{.USER_WORKING_DIR}}/iac/terragrunt/{{.ENV | default "dev"}}"'
+        msg: "Unknown ENV. Use dev, staging, or production."
+    cmds:
+      - terragrunt run --all --backend-bootstrap -- plan
 
   clean:
     desc: Remove the venv and Python caches

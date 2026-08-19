@@ -11,20 +11,24 @@ All common workflows are wrapped in [`Taskfile.yml`](../Taskfile.yml)
 
 ## Tasks
 
-| Task          | What it does                                                     |
-| ------------- | --------------------------------------------------------------- |
-| `task venv`   | Create `.venv` and install `src/requirements-dev.txt`           |
-| `task dev`    | Run the API locally with hot reload (uvicorn, no Docker)        |
-| `task test`   | Run the pytest suite (`src/tests`)                              |
-| `task up`     | Build + start the Docker Compose dev stack, wait for `/health`  |
-| `task up:fg`  | Same as `up` but stay in the foreground and stream logs         |
-| `task down`   | Tear down the Compose stack                                     |
-| `task restart`| Recreate the container from a fresh build                      |
-| `task logs`   | Follow container logs                                           |
-| `task ps`     | Show dev stack status                                           |
-| `task health` | Curl `/health`                                                 |
-| `task build`  | Build the production image (`audio-toolbox:local`)             |
-| `task clean`  | Remove the venv and Python caches                              |
+| Task            | What it does                                                        |
+| --------------- | ------------------------------------------------------------------ |
+| `task venv`     | Create `.venv` and install `src/requirements-dev.txt`              |
+| `task dev`      | Start the local stack (Docker Compose + hot reload), wait `/health` |
+| `task serve`    | Run the API locally with hot reload (uvicorn, no Docker)           |
+| `task test`     | Run the pytest suite (`src/tests`)                                 |
+| `task up`       | Build + start the Docker Compose dev stack, wait for `/health`     |
+| `task up:fg`    | Same as `up` but stay in the foreground and stream logs            |
+| `task down`     | Tear down the Compose stack                                        |
+| `task restart`  | Recreate the container from a fresh build                          |
+| `task logs`     | Follow container logs                                              |
+| `task ps`       | Show dev stack status                                              |
+| `task health`   | Curl `/health`                                                     |
+| `task build`    | Build the production image (`audio-toolbox:local`)                |
+| `task lint`     | Run all linters (black, isort, terraform fmt, tflint, hadolint)   |
+| `task fmt`      | Auto-format Python (black, isort) and Terraform (`terraform fmt`) |
+| `task tf-plan ENV=dev` | Terragrunt `plan` for an env (`dev`/`staging`/`production`) |
+| `task clean`    | Remove the venv and Python caches                                 |
 
 ## Running locally without Docker
 
@@ -62,7 +66,39 @@ Python is formatted with **black** and **isort** (black profile), configured in
 .venv/bin/isort src
 ```
 
-CI checks these in `--check` mode, so run them before opening a PR.
+`task fmt` runs both (plus `terraform fmt`); `task lint` checks them in
+`--check` mode alongside the Terraform and Dockerfile linters. CI checks the
+same, so run one of these before opening a PR.
+
+## Pre-commit hooks
+
+[`.pre-commit-config.yaml`](../.pre-commit-config.yaml) mirrors the CI checks
+locally so a failure surfaces at commit time. The hooks: **black** and **isort**
+on `src/`, **terraform fmt** and **tflint** on `iac/terraform/`, and **hadolint**
+on `docker/Dockerfile` (via its Docker image — Docker must be running).
+
+Enable it once per clone:
+
+```bash
+pipx run pre-commit install   # or: pip install pre-commit && pre-commit install
+```
+
+Then every `git commit` runs the hooks on the staged files. Run them across the
+whole repo at any time with:
+
+```bash
+pipx run pre-commit run --all-files
+```
+
+The black/isort revs are pinned to the versions in `src/requirements-dev.txt`;
+bump both together when those change. tflint runs as a local hook so
+`tflint --init` fetches the AWS ruleset first, exactly like CI.
+
+Two hooks shell out to tools that must be present locally: the **tflint** hook
+needs `tflint` on `PATH` (`brew install tflint`), and the **hadolint** hook
+needs a running Docker daemon (it pulls `hadolint/hadolint`). Without them those
+hooks fail with `command not found` / an image-pull error; the black, isort, and
+terraform-fmt hooks are self-contained.
 
 ## Continuous integration
 
