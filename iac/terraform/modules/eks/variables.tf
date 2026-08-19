@@ -97,9 +97,14 @@ variable "coredns_replica_count" {
 }
 
 variable "cluster_admin_principal_arns" {
-  description = "Extra IAM principal ARNs to grant cluster-admin via EKS access entries. The creating principal is already made admin."
+  description = "Extra IAM principal ARNs to grant cluster-admin via EKS access entries. The creating principal is already made admin. Must be IAM role/user ARNs, not STS assumed-role session ARNs."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for a in var.cluster_admin_principal_arns : can(regex("^arn:aws[a-z-]*:iam::", a))])
+    error_message = "Each ARN must be an IAM role/user ARN (arn:aws:iam::...), not an STS assumed-role session ARN from `aws sts get-caller-identity` (arn:aws:sts::...:assumed-role/.../<session>). For SSO, use the role ARN under /aws-reserved/sso.amazonaws.com/."
+  }
 }
 
 variable "tags" {
