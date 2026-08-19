@@ -24,13 +24,14 @@ repos:
 
       - id: tflint
         name: tflint
-        entry: bash -c 'set -e; tflint --init --config="$PWD/iac/terraform/.tflint.hcl" >/dev/null; for m in networking ecr alb eks; do echo "tflint $m"; tflint --chdir="iac/terraform/modules/$m" --config="$PWD/iac/terraform/.tflint.hcl"; done'
+        entry: bash -c 'set -e; tflint --init --config="$PWD/iac/terraform/.tflint.hcl" >/dev/null; for d in iac/terraform/modules/*/; do m=$(basename "$d"); echo "tflint $m"; tflint --chdir="$d" --config="$PWD/iac/terraform/.tflint.hcl"; done'
         language: system
         files: ^iac/terraform/.*\.tf$
         pass_filenames: false
 
-  - repo: https://github.com/hadolint/hadolint
-    rev: v2.12.0
-    hooks:
-      - id: hadolint-docker
+      - id: hadolint
+        name: Lint Dockerfiles
+        entry: bash -c 'docker run --rm -i -v "$PWD:/repo" -w /repo hadolint/hadolint hadolint docker/Dockerfile'
+        language: system
         files: ^docker/Dockerfile$
+        pass_filenames: false

@@ -121,9 +121,10 @@ tasks:
       - terraform fmt -check -recursive iac/terraform
       - |
         tflint --init --config="$PWD/iac/terraform/.tflint.hcl" >/dev/null
-        for m in networking ecr alb eks; do
+        for d in iac/terraform/modules/*/; do
+          m=$(basename "$d")
           echo "tflint: $m"
-          tflint --chdir="iac/terraform/modules/$m" --config="$PWD/iac/terraform/.tflint.hcl"
+          tflint --chdir="$d" --config="$PWD/iac/terraform/.tflint.hcl"
         done
 
   lint:docker:
