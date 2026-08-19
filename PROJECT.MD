@@ -27,42 +27,43 @@ audio-toolbox/
 │   ├── Dockerfile                  # multi-stage, non-root, ARM-compatible
 │   └── docker-compose.yml          # local dev stack
 │
-├── terraform/
-│   ├── modules/
-│   │   ├── networking/             # VPC, subnets, IGW, NAT, SGs
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   ├── ecs/                    # ECS cluster, task def, service
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   ├── alb/                    # ALB, target groups, listeners
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   ├── ecr/                    # container registry
-│   │   │   ├── main.tf
-│   │   │   └── outputs.tf
-│   │   └── monitoring/             # CloudWatch, dashboards, alarms
-│   │       ├── main.tf
-│   │       └── variables.tf
-│   └── environments/               # raw tfvars per env (used by Terragrunt)
-│       ├── dev.tfvars
-│       ├── staging.tfvars
-│       └── prod.tfvars
-│
-├── terragrunt/
-│   ├── terragrunt.hcl              # root config, remote state S3 + DynamoDB lock
-│   ├── dev/
-│   │   ├── networking/terragrunt.hcl
-│   │   ├── ecr/terragrunt.hcl
-│   │   ├── ecs/terragrunt.hcl
-│   │   └── alb/terragrunt.hcl
-│   ├── staging/
-│   │   └── ... (same structure)
-│   └── prod/
-│       └── ... (same structure)
+├── iac/
+│   ├── terraform/
+│   │   ├── modules/
+│   │   │   ├── networking/         # VPC, subnets, IGW, NAT, SGs
+│   │   │   │   ├── main.tf
+│   │   │   │   ├── variables.tf
+│   │   │   │   └── outputs.tf
+│   │   │   ├── ecs/                # ECS cluster, task def, service
+│   │   │   │   ├── main.tf
+│   │   │   │   ├── variables.tf
+│   │   │   │   └── outputs.tf
+│   │   │   ├── alb/                # ALB, target groups, listeners
+│   │   │   │   ├── main.tf
+│   │   │   │   ├── variables.tf
+│   │   │   │   └── outputs.tf
+│   │   │   ├── ecr/                # container registry
+│   │   │   │   ├── main.tf
+│   │   │   │   └── outputs.tf
+│   │   │   └── monitoring/         # CloudWatch, dashboards, alarms
+│   │   │       ├── main.tf
+│   │   │       └── variables.tf
+│   │   └── environments/           # raw tfvars per env (used by Terragrunt)
+│   │       ├── dev.tfvars
+│   │       ├── staging.tfvars
+│   │       └── prod.tfvars
+│   │
+│   └── terragrunt/
+│       ├── terragrunt.hcl          # root config, remote state S3 + DynamoDB lock
+│       ├── dev/
+│       │   ├── networking/terragrunt.hcl
+│       │   ├── ecr/terragrunt.hcl
+│       │   ├── ecs/terragrunt.hcl
+│       │   └── alb/terragrunt.hcl
+│       ├── staging/
+│       │   └── ... (same structure)
+│       └── prod/
+│           └── ... (same structure)
 │
 ├── helm/
 │   └── audio-toolbox/
