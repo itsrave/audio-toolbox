@@ -1,0 +1,1 @@
+Do not add redundant code comments. Write clean, self-documenting code and omit comments entirely unless explaining a non-obvious core constraint.
