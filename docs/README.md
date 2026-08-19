@@ -22,7 +22,10 @@ is planned, not yet built.
 audio-toolbox/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
+│       ├── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
+│       ├── cd-dev.yml    # merge to main  → deploy dev
+│       ├── cd-staging.yml# v*.*.* tag      → deploy staging
+│       └── cd-prod.yml   # after staging + approval → promote to prod
 ├── src/                  # FastAPI app + analyzer + tests
 │   ├── main.py
 │   ├── analyzer.py
@@ -41,6 +44,7 @@ audio-toolbox/
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
 ├── pyproject.toml        # black + isort config
+├── SETUP.md              # one-time AWS + GitHub setup for CI/CD
 ├── PROJECT.md            # full target design (mostly aspirational)
 ├── CLAUDE.md             # working agreement for AI assistants
 ├── .editorconfig         # cross-editor formatting rules

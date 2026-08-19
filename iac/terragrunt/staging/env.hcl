@@ -16,7 +16,7 @@ locals {
   single_nat_gateway = true
 
   ecr_image_tag_mutability = "MUTABLE"
-  image_tag                = "staging"
+  image_tag                = get_env("IMAGE_TAG", "staging")
 
   # Compute: mid-size Graviton (ARM64) Fargate task.
   task_cpu      = 512
