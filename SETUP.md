@@ -111,7 +111,19 @@ backend plus every service the stack manages:
         "eks:*",
         "elasticloadbalancing:*",
         "logs:*",
-        "cloudwatch:*"
+        "cloudwatch:*",
+        "secretsmanager:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "KmsForSecretsCmk",
+      "Effect": "Allow",
+      "Action": [
+        "kms:CreateKey", "kms:CreateAlias", "kms:DeleteAlias", "kms:UpdateAlias",
+        "kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus",
+        "kms:EnableKeyRotation", "kms:ScheduleKeyDeletion", "kms:ListResourceTags",
+        "kms:ListAliases", "kms:TagResource", "kms:UntagResource"
       ],
       "Resource": "*"
     },
@@ -152,9 +164,42 @@ role (`audio-toolbox-<env>-eks-node`, trusting `ec2.amazonaws.com`) — and
 `iam:CreateServiceLinkedRole` covers the `AWSServiceRoleForAmazonEKS*`
 service-linked roles EKS provisions on first use. `IamForIrsaAndAddons` covers
 the cluster's **IAM OIDC provider** (IRSA) and the customer-managed **IAM policy
-+ role** for the AWS Load Balancer Controller (the `alb` stack). The controller
-itself is installed via Helm during `terragrunt apply`, using the deploy role's
-bootstrap cluster-admin access to reach the cluster.
++ role** for the AWS Load Balancer Controller (the `alb` stack) — it equally
+covers the `secrets` stack's `-secrets-reader` IRSA role and policy, which the
+same `iam:Create*` grants already permit. The controller itself is installed via
+Helm during `terragrunt apply`, using the deploy role's bootstrap cluster-admin
+access to reach the cluster.
+
+The `secretsmanager:*` grant in `Platform` is what lets the `secrets` stack
+create and tag the app secret and seed its initial version. `KmsForSecretsCmk`
+is only exercised when that stack sets `create_kms_key = true` (a dedicated
+customer-managed key); with the default `false` the secret uses the AWS-managed
+`aws/secretsmanager` key and this statement is unused.
+
+> **Re-apply this policy to roles you already created — it does not update
+> itself.** This document is the source of truth for the deploy-role policy, but
+> it only *describes* the roles; it does not provision them. When the policy
+> grows, every existing role must be re-synced. In particular the
+> `IamForIrsaAndAddons` statement was added when the cluster began creating its
+> own **IAM OIDC provider** (IRSA) — a role minted before that fails with
+> `AccessDenied ... iam:CreateOpenIDConnectProvider`. Likewise the
+> `secretsmanager:*` grant and `KmsForSecretsCmk` were added with the `secrets`
+> stack — a role minted before that fails with `AccessDenied ...
+> secretsmanager:CreateSecret`. Save the JSON above as
+> `deploy-policy.json` (fill in `<ACCOUNT_ID>`; the permissions are identical for
+> all three environments) and re-apply to each role:
+>
+> ```sh
+> for env in dev staging production; do
+>   aws iam put-role-policy \
+>     --role-name "audio-toolbox-deploy-$env" \
+>     --policy-name audio-toolbox-deploy \
+>     --policy-document file://deploy-policy.json
+> done
+> ```
+>
+> If the policy is attached as a **managed** policy instead of inline, publish a
+> new version with `aws iam create-policy-version --set-as-default` instead.
 
 > **Tighten before real production use.** `*` on EC2/EKS/etc. and `iam:PassRole`
 > on `*` are broad. Once resources exist, scope `PassRole` to the two EKS role
@@ -274,5 +319,7 @@ table remain (negligible cost) — delete them by hand for a fully clean account
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | Trust policy `sub` doesn't match `repo:<OWNER>/<REPO>:environment:<env>`, or the OIDC provider is missing |
 | Production job never starts | Staging run didn't succeed, or no one approved the `production` environment |
 | `AccessDenied` mid-apply | Deploy role is missing a service permission — widen the policy in step 2 |
+| `AccessDenied ... iam:CreateOpenIDConnectProvider` | Role predates the `IamForIrsaAndAddons` statement (IRSA OIDC provider) — re-apply the step 2 policy to the existing role (see the note there) |
+| `AccessDenied ... secretsmanager:CreateSecret` | Role predates the `secretsmanager:*` grant added with the `secrets` stack — re-apply the step 2 policy to the existing role (see the note there) |
 | `docker buildx imagetools create` fails on production | Production role can't pull `audio-toolbox-staging`, or that version was never pushed to staging |
 | Push rejected: file too large | A `.terraform/` provider binary got committed — it's gitignored; remove it from history before pushing |

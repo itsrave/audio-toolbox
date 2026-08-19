@@ -13,8 +13,10 @@ is planned, not yet built.
   suite (all driven through `Taskfile.yml`).
 - [docker.md](docker.md) — the multi-stage image and the local Compose stack.
 - [infrastructure.md](infrastructure.md) — the Terraform modules
-  (`networking`, `ecr`, `alb`, `ecs`) and the Terragrunt multi-env wiring
-  under `iac/`.
+  (`networking`, `ecr`, `eks`, `alb`, `secrets`) and the Terragrunt multi-env
+  wiring under `iac/`.
+- [secrets.md](secrets.md) — AWS Secrets Manager + IRSA scaffolding for future
+  app secrets, least-privilege access, and rotation.
 
 ## What exists today
 
@@ -40,7 +42,8 @@ audio-toolbox/
 │   │       ├── networking/   # VPC, subnets, IGW, NAT, route tables, SGs
 │   │       ├── ecr/          # container registry + scanning + lifecycle
 │   │       ├── eks/          # minimal EKS cluster (ARM64 managed node group) + IRSA OIDC
-│   │       └── alb/          # AWS Load Balancer Controller (IRSA + IAM + Helm)
+│   │       ├── alb/          # AWS Load Balancer Controller (IRSA + IAM + Helm)
+│   │       └── secrets/      # Secrets Manager secret + least-privilege IRSA reader role
 │   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
 ├── helm/
 │   └── audio-toolbox/    # Helm chart (Deployment, Service, Ingress, HPA, ConfigMap)

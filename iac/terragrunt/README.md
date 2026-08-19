@@ -14,13 +14,15 @@ terragrunt/
 │   ├── networking.hcl
 │   ├── ecr.hcl
 │   ├── eks.hcl
-│   └── alb.hcl
+│   ├── alb.hcl
+│   └── secrets.hcl
 ├── dev/
 │   ├── env.hcl             # environment values (region, CIDRs, node sizing)
 │   ├── networking/terragrunt.hcl
 │   ├── ecr/terragrunt.hcl
 │   ├── eks/terragrunt.hcl
-│   └── alb/terragrunt.hcl
+│   ├── alb/terragrunt.hcl
+│   └── secrets/terragrunt.hcl
 ├── staging/                # same structure, staging/env.hcl
 └── production/                   # same structure, production/env.hcl
 ```
@@ -45,8 +47,9 @@ Terragrunt command (including `plan`/`validate`), not just `apply`.
 ## Dependency graph
 
 ```
-networking ──┬──► eks ──► alb   (AWS Load Balancer Controller)
-             └──────────► alb   (VPC id + subnet discovery tags)
+networking ──┬──► eks ──┬──► alb       (AWS Load Balancer Controller)
+             └──────────┴──► alb       (VPC id + subnet discovery tags)
+                         └──► secrets   (OIDC provider for the IRSA reader role)
 ecr          (independent; consumed by the app at deploy time, not by eks)
 ```
 
@@ -55,6 +58,8 @@ ecr          (independent; consumed by the app at deploy time, not by eks)
 - `alb` consumes the cluster (name/endpoint/CA/OIDC) from `eks` and the VPC from
   `networking`, and installs the AWS Load Balancer Controller so `alb` Ingresses
   provision real load balancers.
+- `secrets` consumes the cluster OIDC provider from `eks` to scope the
+  least-privilege IRSA role that reads the app's Secrets Manager secret.
 - `ecr` stands alone. The image is pulled by the app when it's deployed to the
   cluster (via the Helm chart), not wired into the cluster by Terragrunt.
 

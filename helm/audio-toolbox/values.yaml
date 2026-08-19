@@ -16,6 +16,9 @@ fullnameOverride: ""
 serviceAccount:
   create: true
   automount: true
+  # To let pods read the app's AWS Secrets Manager secret via IRSA, annotate the
+  # service account with the role ARN from the `secrets` Terragrunt stack:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/audio-toolbox-<env>-secrets-reader
   annotations: {}
   name: ""
 

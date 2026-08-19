@@ -89,10 +89,26 @@ It depends on `eks` (cluster + OIDC) and `networking` (VPC + the subnet
 discovery tags `kubernetes.io/role/elb` / `internal-elb`). See the module
 [`README.md`](../iac/terraform/modules/alb/README.md).
 
+### `secrets` — Secrets Manager + IRSA
+
+[`iac/terraform/modules/secrets/`](../iac/terraform/modules/secrets/) is the
+scaffolding for the app's **future** secret needs — the service has none today.
+It creates a Secrets Manager secret (`audio-toolbox-<env>/app`, encrypted with
+the AWS-managed key by default or an opt-in customer-managed KMS key) and a
+least-privilege **IRSA** role (`audio-toolbox-<env>-secrets-reader`) that trusts
+**only** the app's service account and can `GetSecretValue`/`DescribeSecret` on
+that one secret ARN. Terraform owns the secret's metadata, never its value —
+values are put out-of-band so plaintext stays out of state and git. Rotation is
+wired but disabled until a rotatable credential exists. It depends on `eks` for
+the OIDC provider. The full workflow for adding a secret, granting the pod
+access, reading it from the app, and enabling rotation is in
+[`secrets.md`](secrets.md); see the module
+[`README.md`](../iac/terraform/modules/secrets/README.md).
+
 ## Terragrunt
 
-[`iac/terragrunt/`](../iac/terragrunt/) wires the `networking`, `ecr`, `eks`, and
-`alb` modules into `dev`, `staging`, and `production` stacks. The root `terragrunt.hcl`
+[`iac/terragrunt/`](../iac/terragrunt/) wires the `networking`, `ecr`, `eks`,
+`alb`, and `secrets` modules into `dev`, `staging`, and `production` stacks. The root `terragrunt.hcl`
 configures the S3 + DynamoDB remote state and generates the AWS provider;
 `_envcommon/` holds one file per module (source, `dependency` blocks, and
 inputs); each `env.hcl` holds the environment's region, CIDRs, and node sizing.
