@@ -12,11 +12,17 @@ is planned, not yet built.
 - [development.md](development.md) — local setup, running the API, and the test
   suite (all driven through `Taskfile.yml`).
 - [docker.md](docker.md) — the multi-stage image and the local Compose stack.
+- [infrastructure.md](infrastructure.md) — the Terraform modules
+  (`networking`, `ecr`, `alb`, `ecs`) and the Terragrunt multi-env wiring
+  under `iac/`.
 
 ## What exists today
 
 ```
 audio-toolbox/
+├── .github/
+│   └── workflows/
+│       └── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
 ├── src/                  # FastAPI app + analyzer + tests
 │   ├── main.py
 │   ├── analyzer.py
@@ -24,8 +30,17 @@ audio-toolbox/
 │   ├── requirements-dev.txt
 │   └── tests/
 ├── docker/               # Dockerfile + docker-compose.yml
+├── iac/
+│   ├── terraform/
+│   │   └── modules/
+│   │       ├── networking/   # VPC, subnets, IGW, NAT, route tables, SGs
+│   │       ├── ecr/          # container registry + scanning + lifecycle
+│   │       ├── alb/          # load balancer, target group, listeners
+│   │       └── ecs/          # Fargate (ARM64) cluster, task def, service
+│   └── terragrunt/           # dev/staging/prod wiring (S3+DynamoDB state)
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
+├── pyproject.toml        # black + isort config
 ├── PROJECT.md            # full target design (mostly aspirational)
 ├── CLAUDE.md             # working agreement for AI assistants
 ├── .editorconfig         # cross-editor formatting rules
