@@ -1,88 +1,60 @@
-# alb
+# alb — AWS Load Balancer Controller
 
-Application Load Balancer for the Audio Toolbox service: an internet-facing ALB,
-a target group with a `/health` health check, and HTTP/HTTPS listeners.
+Installs the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
+into an EKS cluster and wires up the IAM it needs. With the controller running,
+a Kubernetes `Ingress` with `ingressClassName: alb` provisions a real
+application load balancer; without it such an Ingress never gets an address.
 
-## Behaviour
+> Renamed in spirit, not on disk: this module slot previously held a static
+> `aws_lb` built for the ECS deployment. On EKS the controller creates and
+> reconciles ALBs dynamically from `Ingress` objects, so the static resources
+> were replaced by this controller install.
 
-- **Target group** — `ip` target type (for Fargate/`awsvpc` tasks) on
-  `target_port`, health-checking `health_check_path` (`/health`). Created with
-  `create_before_destroy` so listener references never dangle during a replace.
-- **Listeners** — an HTTP listener is always created. When `certificate_arn` is
-  set, an HTTPS listener is added and (by default) the HTTP listener redirects
-  to it; otherwise the HTTP listener forwards straight to the targets.
+## What it creates
 
-Pair this with the `networking` module: pass its `vpc_id`, `public_subnet_ids`,
-and `alb_security_group_id` in, and hand `target_group_arn` to the ECS service.
+| Resource | Purpose |
+| --- | --- |
+| `aws_iam_policy` | The controller's permissions ([`iam-policy.json`](iam-policy.json), the upstream v2 policy). |
+| `aws_iam_role` | IRSA role assumed by the `kube-system/aws-load-balancer-controller` service account. |
+| `helm_release` | The controller chart from `https://aws.github.io/eks-charts`. |
 
-## Usage
+The IRSA trust is scoped to the cluster's OIDC provider and the controller's
+service account (`sub` = `system:serviceaccount:<namespace>:<service_account_name>`,
+`aud` = `sts.amazonaws.com`).
 
-```hcl
-module "alb" {
-  source = "../../modules/alb"
+## Prerequisites
 
-  name_prefix        = "audio-toolbox-dev"
-  vpc_id             = module.networking.vpc_id
-  subnet_ids         = module.networking.public_subnet_ids
-  security_group_ids = [module.networking.alb_security_group_id]
+- The **`eks`** module, which now creates the IAM OIDC provider and exposes
+  `oidc_provider_arn` / `oidc_issuer_url` and the cluster connection outputs.
+- The **`networking`** module tags public subnets with `kubernetes.io/role/elb`
+  and private subnets with `kubernetes.io/role/internal-elb`, plus
+  `kubernetes.io/cluster/<name>=shared`, so the controller auto-discovers where
+  to place load balancers.
 
-  target_port       = 8000
-  health_check_path = "/health"
+## Providers
 
-  # certificate_arn = "arn:aws:acm:...:certificate/..."  # enables HTTPS
-
-  tags = {
-    Project     = "audio-toolbox"
-    Environment = "dev"
-  }
-}
-```
+Besides `aws`, this module configures the `helm` provider itself (via
+`aws eks get-token` exec auth) from the cluster connection inputs, so the
+Terragrunt stack does not need to generate a Kubernetes/Helm provider.
 
 ## Inputs
 
-| Name | Type | Default | Description |
-|------|------|---------|-------------|
-| `name_prefix` | `string` | — | Prefix for the ALB/target group names (1-28 chars). |
-| `vpc_id` | `string` | — | VPC the target group lives in. |
-| `subnet_ids` | `list(string)` | — | Subnets to attach the ALB to (≥ 2). |
-| `security_group_ids` | `list(string)` | — | Security groups for the ALB. |
-| `internal` | `bool` | `false` | Internal vs internet-facing. |
-| `enable_deletion_protection` | `bool` | `false` | Protect the ALB from deletion. |
-| `idle_timeout` | `number` | `60` | Idle connection timeout (seconds). |
-| `target_port` | `number` | `8000` | Port the targets listen on. |
-| `target_protocol` | `string` | `"HTTP"` | Protocol to the targets. |
-| `target_type` | `string` | `"ip"` | `instance`, `ip`, `alb`, or `lambda`. |
-| `deregistration_delay` | `number` | `30` | Draining delay (seconds). |
-| `health_check_path` | `string` | `"/health"` | Health check path. |
-| `health_check_port` | `string` | `"traffic-port"` | Health check port. |
-| `health_check_protocol` | `string` | `"HTTP"` | Health check protocol. |
-| `health_check_matcher` | `string` | `"200"` | Healthy HTTP status code(s). |
-| `health_check_interval` | `number` | `30` | Seconds between checks. |
-| `health_check_timeout` | `number` | `5` | Response timeout; must be `< interval`. |
-| `health_check_healthy_threshold` | `number` | `3` | Checks to mark healthy. |
-| `health_check_unhealthy_threshold` | `number` | `3` | Checks to mark unhealthy. |
-| `http_port` | `number` | `80` | HTTP listener port. |
-| `https_port` | `number` | `443` | HTTPS listener port. |
-| `certificate_arn` | `string` | `null` | ACM cert ARN; enables the HTTPS listener. |
-| `ssl_policy` | `string` | `"ELBSecurityPolicy-TLS13-1-2-2021-06"` | HTTPS SSL policy. |
-| `enable_http_to_https_redirect` | `bool` | `true` | Redirect HTTP→HTTPS when HTTPS exists. |
-| `tags` | `map(string)` | `{}` | Tags applied to every resource. |
+`name_prefix`, `cluster_name`, `cluster_endpoint`,
+`cluster_certificate_authority_data`, `oidc_provider_arn`, `oidc_issuer_url`,
+and `vpc_id` are required (all wired from the `eks` and `networking` outputs in
+Terragrunt). `namespace` (`kube-system`), `service_account_name`
+(`aws-load-balancer-controller`), `chart_version`, and `tags` have defaults.
 
-## Outputs
+## Ingress annotations
 
-| Name | Description |
-|------|-------------|
-| `alb_arn` | ARN of the load balancer. |
-| `alb_arn_suffix` | ARN suffix for CloudWatch metrics. |
-| `alb_dns_name` | DNS name / public endpoint. |
-| `alb_zone_id` | Hosted zone ID for Route 53 aliases. |
-| `target_group_arn` | Target group ARN for the ECS service. |
-| `target_group_arn_suffix` | Target group ARN suffix for CloudWatch. |
-| `target_group_name` | Target group name. |
-| `http_listener_arn` | HTTP listener ARN. |
-| `https_listener_arn` | HTTPS listener ARN, or `null` without a certificate. |
+Once installed, annotate the app's Ingress (see `helm/audio-toolbox`):
 
-## Examples
+```yaml
+alb.ingress.kubernetes.io/scheme: internet-facing
+alb.ingress.kubernetes.io/target-type: ip
+alb.ingress.kubernetes.io/healthcheck-path: /health
+alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+```
 
-- [`examples/minimal`](examples/minimal) — HTTP-only ALB wired to the
-  `networking` module.
+`target-type: ip` registers pod IPs directly (the VPC CNI gives pods routable
+addresses), which is the recommended mode on EKS.

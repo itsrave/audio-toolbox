@@ -29,8 +29,13 @@ output "cluster_version" {
 }
 
 output "oidc_issuer_url" {
-  description = "OIDC issuer URL for the cluster (for wiring IRSA later)."
+  description = "OIDC issuer URL for the cluster (used to scope IRSA trust conditions)."
   value       = aws_eks_cluster.this.identity[0].oidc[0].issuer
+}
+
+output "oidc_provider_arn" {
+  description = "ARN of the IAM OIDC provider for the cluster (federated principal for IRSA roles)."
+  value       = aws_iam_openid_connect_provider.this.arn
 }
 
 output "node_group_arn" {

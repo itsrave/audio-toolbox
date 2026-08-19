@@ -126,6 +126,18 @@ backend plus every service the stack manages:
         "iam:CreateServiceLinkedRole", "iam:PassRole"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "IamForIrsaAndAddons",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateOpenIDConnectProvider", "iam:DeleteOpenIDConnectProvider",
+        "iam:GetOpenIDConnectProvider", "iam:TagOpenIDConnectProvider",
+        "iam:CreatePolicy", "iam:DeletePolicy", "iam:GetPolicy", "iam:TagPolicy",
+        "iam:CreatePolicyVersion", "iam:DeletePolicyVersion",
+        "iam:GetPolicyVersion", "iam:ListPolicyVersions"
+      ],
+      "Resource": "*"
     }
   ]
 }
@@ -138,7 +150,11 @@ passes the two roles the module defines — the control-plane role
 (`audio-toolbox-<env>-eks-cluster`, trusting `eks.amazonaws.com`) and the node
 role (`audio-toolbox-<env>-eks-node`, trusting `ec2.amazonaws.com`) — and
 `iam:CreateServiceLinkedRole` covers the `AWSServiceRoleForAmazonEKS*`
-service-linked roles EKS provisions on first use.
+service-linked roles EKS provisions on first use. `IamForIrsaAndAddons` covers
+the cluster's **IAM OIDC provider** (IRSA) and the customer-managed **IAM policy
++ role** for the AWS Load Balancer Controller (the `alb` stack). The controller
+itself is installed via Helm during `terragrunt apply`, using the deploy role's
+bootstrap cluster-admin access to reach the cluster.
 
 > **Tighten before real production use.** `*` on EC2/EKS/etc. and `iam:PassRole`
 > on `*` are broad. Once resources exist, scope `PassRole` to the two EKS role

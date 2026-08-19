@@ -39,8 +39,8 @@ audio-toolbox/
 │   │   └── modules/
 │   │       ├── networking/   # VPC, subnets, IGW, NAT, route tables, SGs
 │   │       ├── ecr/          # container registry + scanning + lifecycle
-│   │       ├── eks/          # minimal EKS cluster (ARM64 managed node group)
-│   │       └── alb/          # load balancer module (unwired; kept for reference)
+│   │       ├── eks/          # minimal EKS cluster (ARM64 managed node group) + IRSA OIDC
+│   │       └── alb/          # AWS Load Balancer Controller (IRSA + IAM + Helm)
 │   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
 ├── helm/
 │   └── audio-toolbox/    # Helm chart (Deployment, Service, Ingress, HPA, ConfigMap)

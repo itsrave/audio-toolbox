@@ -66,24 +66,33 @@ else. Grant additional IAM principals cluster-admin (an EKS access entry +
 `cluster_admin_principal_arns` in [`env.hcl`](../iac/terragrunt/dev/env.hcl),
 then re-apply.
 
-The app is deployed onto the cluster separately, with the
+The module now creates the cluster's **IAM OIDC provider** (IRSA), so service
+accounts can assume IAM roles — the AWS Load Balancer Controller (the `alb`
+module) is the first consumer. `oidc_provider_arn` and `oidc_issuer_url` are
+exported for it. The app itself is deployed separately via the
 [Helm chart](../helm/audio-toolbox/) — the module provisions the cluster, not
-the workload. It intentionally omits IRSA, the AWS Load Balancer Controller, and
-a cluster autoscaler; add those when the cluster graduates past testing.
+the workload. It still omits a cluster autoscaler; add that when the cluster
+graduates past testing.
 
-### `alb` (unwired)
+### `alb` — AWS Load Balancer Controller
 
-[`iac/terraform/modules/alb/`](../iac/terraform/modules/alb/) — an application
-load balancer with an `ip` target group health-checking `/health`. It was built
-for the ECS deployment and is **no longer part of any environment stack** now
-that the app runs on EKS; the module is kept on disk for reference or a future
-ALB Ingress. Reach the service via `kubectl port-forward` or a
-`Service type=LoadBalancer` in the meantime.
+[`iac/terraform/modules/alb/`](../iac/terraform/modules/alb/) installs the
+**AWS Load Balancer Controller** (replacing the old ECS-era static `aws_lb`).
+The controller watches `Ingress` objects with `ingressClassName: alb` and
+provisions/reconciles real ALBs for them; without it such an Ingress never gets
+an address. The module creates the IRSA role (trusting the `eks` OIDC provider
+for the `kube-system/aws-load-balancer-controller` service account), attaches
+the upstream IAM policy ([`iam-policy.json`](../iac/terraform/modules/alb/iam-policy.json)),
+and installs the controller Helm chart. It configures the `helm` provider itself
+via `aws eks get-token`, so the Terragrunt stack needs no extra provider wiring.
+It depends on `eks` (cluster + OIDC) and `networking` (VPC + the subnet
+discovery tags `kubernetes.io/role/elb` / `internal-elb`). See the module
+[`README.md`](../iac/terraform/modules/alb/README.md).
 
 ## Terragrunt
 
-[`iac/terragrunt/`](../iac/terragrunt/) wires the `networking`, `ecr`, and `eks`
-modules into `dev`, `staging`, and `production` stacks. The root `terragrunt.hcl`
+[`iac/terragrunt/`](../iac/terragrunt/) wires the `networking`, `ecr`, `eks`, and
+`alb` modules into `dev`, `staging`, and `production` stacks. The root `terragrunt.hcl`
 configures the S3 + DynamoDB remote state and generates the AWS provider;
 `_envcommon/` holds one file per module (source, `dependency` blocks, and
 inputs); each `env.hcl` holds the environment's region, CIDRs, and node sizing.
@@ -99,8 +108,13 @@ sizing table.
 the `eks` cluster: a Deployment (probing `/health`), a Service, an optional
 Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), and a ConfigMap for
 non-secret config. `values-dev.yaml` / `values-prod.yaml` override the image
-tag, replica count, and resource limits. Terragrunt provisions the cluster; the
-chart is applied separately:
+tag, replica count, and resource limits. The **dev** and **staging** overlays
+enable an internet-facing ALB Ingress (`scheme: internet-facing`,
+`target-type: ip`, health check `/health`), provisioned by the AWS Load Balancer
+Controller from the `alb` stack; `prod` keeps it disabled. The Ingress must not
+be enabled on a cluster without that controller — it never gets an address,
+stays `Progressing`, and hangs `argocd app wait --health`. Terragrunt provisions
+the cluster; the chart is applied separately:
 
 ```sh
 aws eks update-kubeconfig --name audio-toolbox-dev --region eu-west-1

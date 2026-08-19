@@ -28,5 +28,5 @@ locals {
   # IAM principals to grant cluster-admin (kubectl/argocd access). Add your own,
   # e.g. from `aws sts get-caller-identity`:
   # cluster_admin_principal_arns = ["arn:aws:iam::<ACCOUNT_ID>:role/<your-sso-or-user>"]
-  cluster_admin_principal_arns = []
+  cluster_admin_principal_arns = ["arn:aws:sts::111122223333:assumed-role/AWSReservedSSO_AdministratorAccess_0123456789abcdef/<session>"]
 }

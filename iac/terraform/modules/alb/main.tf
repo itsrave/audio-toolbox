@@ -1,89 +1,105 @@
+data "aws_region" "current" {}
+
 locals {
-  enable_https           = var.certificate_arn != null
-  redirect_http_to_https = local.enable_https && var.enable_http_to_https_redirect
+  # OIDC issuer host without the scheme, used to build IRSA trust conditions.
+  oidc_host = replace(var.oidc_issuer_url, "https://", "")
 }
 
-resource "aws_lb" "this" {
-  name               = "${var.name_prefix}-alb"
-  load_balancer_type = "application"
-  internal           = var.internal
-  subnets            = var.subnet_ids
-  security_groups    = var.security_group_ids
+# --- IRSA role for the controller's service account ---
 
-  idle_timeout               = var.idle_timeout
-  enable_deletion_protection = var.enable_deletion_protection
+data "aws_iam_policy_document" "assume" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
 
-  tags = merge(var.tags, { Name = "${var.name_prefix}-alb" })
-}
+    principals {
+      type        = "Federated"
+      identifiers = [var.oidc_provider_arn]
+    }
 
-resource "aws_lb_target_group" "this" {
-  name                 = "${var.name_prefix}-tg"
-  vpc_id               = var.vpc_id
-  port                 = var.target_port
-  protocol             = var.target_protocol
-  target_type          = var.target_type
-  deregistration_delay = var.deregistration_delay
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = ["system:serviceaccount:${var.namespace}:${var.service_account_name}"]
+    }
 
-  health_check {
-    enabled             = true
-    path                = var.health_check_path
-    port                = var.health_check_port
-    protocol            = var.health_check_protocol
-    matcher             = var.health_check_matcher
-    interval            = var.health_check_interval
-    timeout             = var.health_check_timeout
-    healthy_threshold   = var.health_check_healthy_threshold
-    unhealthy_threshold = var.health_check_unhealthy_threshold
-  }
-
-  tags = merge(var.tags, { Name = "${var.name_prefix}-tg" })
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.this.arn
-  port              = var.http_port
-  protocol          = "HTTP"
-
-  dynamic "default_action" {
-    for_each = local.redirect_http_to_https ? [1] : []
-    content {
-      type = "redirect"
-      redirect {
-        port        = tostring(var.https_port)
-        protocol    = "HTTPS"
-        status_code = "HTTP_301"
-      }
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
     }
   }
-
-  dynamic "default_action" {
-    for_each = local.redirect_http_to_https ? [] : [1]
-    content {
-      type             = "forward"
-      target_group_arn = aws_lb_target_group.this.arn
-    }
-  }
-
-  tags = merge(var.tags, { Name = "${var.name_prefix}-http" })
 }
 
-resource "aws_lb_listener" "https" {
-  count = local.enable_https ? 1 : 0
+resource "aws_iam_role" "this" {
+  name               = "${var.name_prefix}-alb-controller"
+  assume_role_policy = data.aws_iam_policy_document.assume.json
+  tags               = var.tags
+}
 
-  load_balancer_arn = aws_lb.this.arn
-  port              = var.https_port
-  protocol          = "HTTPS"
-  ssl_policy        = var.ssl_policy
-  certificate_arn   = var.certificate_arn
+resource "aws_iam_policy" "this" {
+  name        = "${var.name_prefix}-alb-controller"
+  description = "AWS Load Balancer Controller permissions for ${var.cluster_name}."
+  policy      = file("${path.module}/iam-policy.json")
+  tags        = var.tags
+}
 
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.this.arn
+resource "aws_iam_role_policy_attachment" "this" {
+  role       = aws_iam_role.this.name
+  policy_arn = aws_iam_policy.this.arn
+}
+
+# --- Controller (Helm) ---
+
+provider "helm" {
+  kubernetes {
+    host                   = var.cluster_endpoint
+    cluster_ca_certificate = base64decode(var.cluster_certificate_authority_data)
+
+    exec {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", var.cluster_name, "--region", data.aws_region.current.region]
+    }
+  }
+}
+
+resource "helm_release" "this" {
+  name       = var.service_account_name
+  repository = "https://aws.github.io/eks-charts"
+  chart      = "aws-load-balancer-controller"
+  version    = var.chart_version
+  namespace  = var.namespace
+
+  set {
+    name  = "clusterName"
+    value = var.cluster_name
   }
 
-  tags = merge(var.tags, { Name = "${var.name_prefix}-https" })
+  set {
+    name  = "region"
+    value = data.aws_region.current.region
+  }
+
+  set {
+    name  = "vpcId"
+    value = var.vpc_id
+  }
+
+  set {
+    name  = "serviceAccount.create"
+    value = "true"
+  }
+
+  set {
+    name  = "serviceAccount.name"
+    value = var.service_account_name
+  }
+
+  set {
+    name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
+    value = aws_iam_role.this.arn
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.this]
 }

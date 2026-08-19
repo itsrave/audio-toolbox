@@ -42,6 +42,9 @@ resource "aws_subnet" "public" {
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-public-${each.key}"
     Tier = "public"
+    # AWS Load Balancer Controller subnet auto-discovery for internet-facing ALBs.
+    "kubernetes.io/role/elb"                   = "1"
+    "kubernetes.io/cluster/${var.name_prefix}" = "shared"
   })
 }
 
@@ -55,6 +58,9 @@ resource "aws_subnet" "private" {
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-private-${each.key}"
     Tier = "private"
+    # Subnet auto-discovery for internal ALBs and cluster resource ownership.
+    "kubernetes.io/role/internal-elb"          = "1"
+    "kubernetes.io/cluster/${var.name_prefix}" = "shared"
   })
 }
 
