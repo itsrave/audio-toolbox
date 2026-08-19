@@ -1,5 +1,5 @@
 locals {
-  environment = "prod"
+  environment = "production"
   aws_region  = "eu-west-1"
 
   vpc_cidr_block = "10.2.0.0/16"
@@ -17,7 +17,7 @@ locals {
   single_nat_gateway = false
 
   ecr_image_tag_mutability = "IMMUTABLE"
-  image_tag                = "stable"
+  image_tag                = get_env("IMAGE_TAG", "stable")
 
   # Compute: larger Graviton (ARM64) Fargate task, scaled wider.
   task_cpu      = 1024

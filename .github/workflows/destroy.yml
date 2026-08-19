@@ -1,0 +1,93 @@
+name: Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to destroy"
+        type: choice
+        options: [dev, staging, production]
+        required: true
+      confirm:
+        description: "Type the environment name (dev/staging/production) to confirm"
+        required: true
+
+concurrency:
+  group: destroy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write # OIDC federation to AWS
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+  TF_VERSION: "1.15.2"
+  TG_VERSION: "1.1.3"
+  TG_NON_INTERACTIVE: "true"
+  TERRAGRUNT_NON_INTERACTIVE: "true"
+
+jobs:
+  destroy:
+    name: Destroy ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    # Always run under `production` so every teardown (even dev/staging) requires
+    # the production approval gate. This also means the production `AWS_ROLE_ARN`
+    # is used for all destroys — in this single-account setup that role already
+    # has account-wide permissions, and its OIDC trust matches this subject.
+    environment: production
+    steps:
+      - name: Validate confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "${{ inputs.environment }}" ]; then
+            echo "::error::Confirmation '${{ inputs.confirm }}' does not match '${{ inputs.environment }}'. Aborting."
+            exit 1
+          fi
+          echo "Confirmed destruction of '${{ inputs.environment }}'."
+
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Install Terragrunt
+        run: |
+          curl -sSLo /usr/local/bin/terragrunt \
+            "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          chmod +x /usr/local/bin/terragrunt
+          terragrunt --version
+
+      # ECR won't delete while it holds images, so empty it first.
+      - name: Empty the ECR repository
+        run: |
+          REPO="audio-toolbox-${{ inputs.environment }}"
+          if aws ecr describe-repositories --repository-names "$REPO" >/dev/null 2>&1; then
+            IDS=$(aws ecr list-images --repository-name "$REPO" --query 'imageIds[*]' --output json)
+            if [ "$IDS" != "[]" ]; then
+              aws ecr batch-delete-image --repository-name "$REPO" --image-ids "$IDS" >/dev/null
+              echo "Deleted all images from $REPO."
+            else
+              echo "$REPO is already empty."
+            fi
+          else
+            echo "$REPO does not exist; skipping."
+          fi
+
+      - name: Terragrunt destroy (reverse dependency order)
+        working-directory: iac/terragrunt/${{ inputs.environment }}
+        run: terragrunt run-all destroy
+
+      - name: Done
+        run: |
+          echo "Destroyed the '${{ inputs.environment }}' stack."
+          echo "Note: the shared Terraform state bucket and DynamoDB lock table are"
+          echo "left in place (negligible cost). Delete them manually if you want a"
+          echo "completely clean account."

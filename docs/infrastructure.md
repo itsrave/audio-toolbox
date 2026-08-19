@@ -70,10 +70,10 @@ and the `alb` target group ARN.
 ## Terragrunt
 
 [`iac/terragrunt/`](../iac/terragrunt/) wires the four modules into `dev`,
-`staging`, and `prod` stacks. The root `terragrunt.hcl` configures the S3 +
+`staging`, and `production` stacks. The root `terragrunt.hcl` configures the S3 +
 DynamoDB remote state and generates the AWS provider; `_envcommon/` holds one
 file per module (source, `dependency` blocks, and inputs); each `env.hcl` holds
-the environment's region, CIDRs, and compute sizing (dev is smallest, prod
+the environment's region, CIDRs, and compute sizing (dev is smallest, production
 largest). Running `terragrunt run-all apply` in an environment folder deploys
 the whole stack in dependency order. See the Terragrunt
 [`README.md`](../iac/terragrunt/README.md) for the layout, dependency graph, and

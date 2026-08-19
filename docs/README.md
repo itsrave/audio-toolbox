@@ -22,7 +22,11 @@ is planned, not yet built.
 audio-toolbox/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
+│       ├── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
+│       ├── cd-dev.yml    # merge to main  → deploy dev
+│       ├── cd-staging.yml# v*.*.* tag      → deploy staging
+│       ├── cd-production.yml   # after staging + approval → promote to production
+│       └── destroy.yml   # manual: tear an environment down
 ├── src/                  # FastAPI app + analyzer + tests
 │   ├── main.py
 │   ├── analyzer.py
@@ -37,10 +41,11 @@ audio-toolbox/
 │   │       ├── ecr/          # container registry + scanning + lifecycle
 │   │       ├── alb/          # load balancer, target group, listeners
 │   │       └── ecs/          # Fargate (ARM64) cluster, task def, service
-│   └── terragrunt/           # dev/staging/prod wiring (S3+DynamoDB state)
+│   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
 ├── pyproject.toml        # black + isort config
+├── SETUP.md              # one-time AWS + GitHub setup for CI/CD
 ├── PROJECT.md            # full target design (mostly aspirational)
 ├── CLAUDE.md             # working agreement for AI assistants
 ├── .editorconfig         # cross-editor formatting rules
