@@ -1,0 +1,9 @@
+# Runtime dependencies for the Audio Toolbox service.
+fastapi
+uvicorn[standard]
+python-multipart
+librosa
+soundfile
+numpy
+prometheus-client
+prometheus-fastapi-instrumentator
