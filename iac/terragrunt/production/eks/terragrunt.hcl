@@ -3,6 +3,6 @@ include "root" {
 }
 
 include "envcommon" {
-  path           = "${dirname(find_in_parent_folders())}/_envcommon/alb.hcl"
+  path           = "${dirname(find_in_parent_folders())}/_envcommon/eks.hcl"
   merge_strategy = "deep"
 }

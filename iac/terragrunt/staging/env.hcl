@@ -16,14 +16,12 @@ locals {
   single_nat_gateway = true
 
   ecr_image_tag_mutability = "MUTABLE"
-  image_tag                = get_env("IMAGE_TAG", "staging")
 
-  # Compute: mid-size Graviton (ARM64) Fargate task.
-  task_cpu      = 512
-  task_memory   = 1024
-  desired_count = 2
-  min_capacity  = 2
-  max_capacity  = 4
-
-  enable_container_insights = true
+  # Compute: minimal EKS on small Graviton (ARM64) nodes.
+  kubernetes_version  = null # EKS default (latest supported); pin e.g. "1.33" to lock
+  node_instance_types = ["t4g.small"]
+  node_capacity_type  = "SPOT"
+  node_desired_size   = 1
+  node_min_size       = 1
+  node_max_size       = 2
 }

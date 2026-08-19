@@ -13,18 +13,17 @@ locals {
       private_subnet_cidr = "10.2.11.0/24"
     }
   }
-  # One NAT gateway per AZ for zone-fault tolerance.
-  single_nat_gateway = false
+  # Single NAT gateway for now — cost-reduced while this is a test cluster.
+  # Set to false for one-per-AZ zone-fault tolerance when it goes production-grade.
+  single_nat_gateway = true
 
   ecr_image_tag_mutability = "IMMUTABLE"
-  image_tag                = get_env("IMAGE_TAG", "stable")
 
-  # Compute: larger Graviton (ARM64) Fargate task, scaled wider.
-  task_cpu      = 1024
-  task_memory   = 2048
-  desired_count = 3
-  min_capacity  = 3
-  max_capacity  = 10
-
-  enable_container_insights = true
+  # Compute: minimal EKS (not production-grade yet) on small Graviton nodes.
+  kubernetes_version  = null # EKS default (latest supported); pin e.g. "1.33" to lock
+  node_instance_types = ["t4g.small"]
+  node_capacity_type  = "ON_DEMAND"
+  node_desired_size   = 2
+  node_min_size       = 2
+  node_max_size       = 3
 }

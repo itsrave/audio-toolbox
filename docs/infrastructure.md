@@ -45,51 +45,66 @@ lifecycle policy keeps only the `max_image_count` (default 10) most recent
 images. Encryption defaults to `AES256`, with an opt-in `KMS` mode. Outputs the
 repository ARN, URL, name, and registry ID.
 
-### `alb`
+### `eks`
 
-[`iac/terraform/modules/alb/`](../iac/terraform/modules/alb/) — the public
-entrypoint. It creates an application load balancer, a target group of type
-`ip` (for Fargate tasks) health-checking `/health`, and listeners: an HTTP
-listener always, plus an HTTPS listener when `certificate_arn` is supplied (the
-HTTP listener then redirects to it by default). It consumes the `networking`
-module's `vpc_id`, `public_subnet_ids`, and `alb_security_group_id`, and outputs
-the ALB ARN and DNS name plus the `target_group_arn` the ECS service registers
-against.
+[`iac/terraform/modules/eks/`](../iac/terraform/modules/eks/) — a deliberately
+**minimal, test-grade** Kubernetes cluster. It creates an EKS control plane
+(`authentication_mode = API`, the creating principal bootstrapped as cluster
+admin), the control-plane and node IAM roles, one **managed node group** on
+small **Graviton (ARM64)** instances, and the core add-ons (`vpc-cni`,
+`kube-proxy`, `coredns` pinned to one replica). Node sizing comes from
+`node_instance_types`, `node_capacity_type` (on-demand/spot), and the
+desired/min/max node counts. It consumes only the `networking` private subnets.
+The app is deployed onto the cluster separately, with the
+[Helm chart](../helm/audio-toolbox/) — the module provisions the cluster, not
+the workload. It intentionally omits IRSA, the AWS Load Balancer Controller, and
+a cluster autoscaler; add those when the cluster graduates past testing.
 
-### `ecs`
+### `alb` (unwired)
 
-[`iac/terraform/modules/ecs/`](../iac/terraform/modules/ecs/) — the Fargate
-service. It creates an ECS cluster, a task definition on the **ARM64 (Graviton)**
-Fargate runtime, a service behind the ALB target group (deployment circuit
-breaker with rollback enabled), execution/task IAM roles, a CloudWatch log
-group, and optional CPU/memory autoscaling. Task size is set by `cpu`/`memory`
-and the fleet by `desired_count` plus the autoscaling bounds. It consumes the
-`ecr` repository URL, the `networking` private subnets and task security group,
-and the `alb` target group ARN.
+[`iac/terraform/modules/alb/`](../iac/terraform/modules/alb/) — an application
+load balancer with an `ip` target group health-checking `/health`. It was built
+for the ECS deployment and is **no longer part of any environment stack** now
+that the app runs on EKS; the module is kept on disk for reference or a future
+ALB Ingress. Reach the service via `kubectl port-forward` or a
+`Service type=LoadBalancer` in the meantime.
 
 ## Terragrunt
 
-[`iac/terragrunt/`](../iac/terragrunt/) wires the four modules into `dev`,
-`staging`, and `production` stacks. The root `terragrunt.hcl` configures the S3 +
-DynamoDB remote state and generates the AWS provider; `_envcommon/` holds one
-file per module (source, `dependency` blocks, and inputs); each `env.hcl` holds
-the environment's region, CIDRs, and compute sizing (dev is smallest, production
-largest). Running `terragrunt run-all apply` in an environment folder deploys
-the whole stack in dependency order. See the Terragrunt
+[`iac/terragrunt/`](../iac/terragrunt/) wires the `networking`, `ecr`, and `eks`
+modules into `dev`, `staging`, and `production` stacks. The root `terragrunt.hcl`
+configures the S3 + DynamoDB remote state and generates the AWS provider;
+`_envcommon/` holds one file per module (source, `dependency` blocks, and
+inputs); each `env.hcl` holds the environment's region, CIDRs, and node sizing.
+Every environment — production included — is currently the same minimal,
+test-grade EKS cluster. Running `terragrunt run-all apply` in an environment
+folder deploys the whole stack in dependency order. See the Terragrunt
 [`README.md`](../iac/terragrunt/README.md) for the layout, dependency graph, and
 sizing table.
 
 ## Helm chart
 
-[`helm/audio-toolbox/`](../helm/audio-toolbox/) packages the same service for a
-Kubernetes cluster: a Deployment (probing `/health`), a Service, an optional
+[`helm/audio-toolbox/`](../helm/audio-toolbox/) is how the app is deployed onto
+the `eks` cluster: a Deployment (probing `/health`), a Service, an optional
 Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), and a ConfigMap for
 non-secret config. `values-dev.yaml` / `values-prod.yaml` override the image
-tag, replica count, and resource limits. This is a **separate deployment path**
-— the CD pipelines above run the container on **ECS Fargate**, not Kubernetes —
-provided for clusters that prefer Helm. See the chart
-[`README.md`](../helm/audio-toolbox/README.md). Lint it with
+tag, replica count, and resource limits. Terragrunt provisions the cluster; the
+chart is applied separately:
+
+```sh
+aws eks update-kubeconfig --name audio-toolbox-dev --region eu-west-1
+helm upgrade --install audio-toolbox helm/audio-toolbox \
+  -f helm/audio-toolbox/values-dev.yaml \
+  --set image.repository=<account>.dkr.ecr.eu-west-1.amazonaws.com/audio-toolbox-dev
+```
+
+See the chart [`README.md`](../helm/audio-toolbox/README.md); lint it with
 `helm lint helm/audio-toolbox`.
+
+> The CD workflows (`cd-dev`/`cd-staging`/`cd-production`) still target the old
+> **ECS** service and have not been rewired to deploy the chart to EKS — they
+> will need updating (or replacing with a `helm upgrade` step) before they work
+> against this stack.
 
 ## Working with the modules
 

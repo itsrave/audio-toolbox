@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [networking, ecr, alb, ecs]
+        module: [networking, ecr, alb, eks]
     defaults:
       run:
         working-directory: iac/terraform/modules/${{ matrix.module }}

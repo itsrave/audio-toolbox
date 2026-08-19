@@ -13,14 +13,12 @@ terragrunt/
 ├── _envcommon/             # one file per module: source + dependencies + inputs
 │   ├── networking.hcl
 │   ├── ecr.hcl
-│   ├── alb.hcl
-│   └── ecs.hcl
+│   └── eks.hcl
 ├── dev/
-│   ├── env.hcl             # environment values (region, CIDRs, sizing, image tag)
+│   ├── env.hcl             # environment values (region, CIDRs, node sizing)
 │   ├── networking/terragrunt.hcl
 │   ├── ecr/terragrunt.hcl
-│   ├── alb/terragrunt.hcl
-│   └── ecs/terragrunt.hcl
+│   └── eks/terragrunt.hcl
 ├── staging/                # same structure, staging/env.hcl
 └── production/                   # same structure, production/env.hcl
 ```
@@ -45,33 +43,38 @@ Terragrunt command (including `plan`/`validate`), not just `apply`.
 ## Dependency graph
 
 ```
-networking ──┬─────────────► alb ──┐
-             │                      │
-             └──────────────► ecs ◄─┤
-ecr ────────────────────────► ecs ◄─┘
+networking ──────────────► eks
+ecr        (independent; consumed by the app at deploy time, not by eks)
 ```
 
-- `alb` consumes the VPC ID, public subnets, and ALB security group from
-  `networking`.
-- `ecs` consumes the private subnets and task security group from `networking`,
-  the repository URL from `ecr`, and the target group ARN from `alb`.
+- `eks` consumes the private subnets from `networking` for the control-plane
+  ENIs and the managed node group.
+- `ecr` stands alone. The image is pulled by the app when it's deployed to the
+  cluster (via the Helm chart), not wired into the cluster by Terragrunt.
 
 `dependency` blocks include `mock_outputs` for `validate`/`plan`, so the whole
 stack can be planned before anything is applied.
+
+> The `alb` and `ecs` modules were dropped from the stack when the app moved to
+> EKS. The `alb` module still exists under `../terraform/modules/` (unwired); the
+> `ecs` module was removed. Reach the app via `kubectl port-forward` or a
+> `Service type=LoadBalancer` for now; add an ALB Ingress later if needed.
 
 ## Per-environment sizing
 
 | | dev | staging | production |
 |---|-----|---------|------|
 | VPC CIDR | `10.0.0.0/16` | `10.1.0.0/16` | `10.2.0.0/16` |
-| NAT gateways | single | single | one per AZ |
-| Task CPU / memory | 256 / 512 | 512 / 1024 | 1024 / 2048 |
-| Desired / min / max tasks | 1 / 1 / 2 | 2 / 2 / 4 | 3 / 3 / 10 |
-| Image tag | `latest` | `staging` | `stable` |
+| NAT gateways | single | single | single (test-reduced) |
+| Node instance type | `t4g.small` | `t4g.small` | `t4g.small` |
+| Capacity type | SPOT | SPOT | ON_DEMAND |
+| Desired / min / max nodes | 1 / 1 / 2 | 1 / 1 / 2 | 2 / 2 / 3 |
 | ECR tag mutability | MUTABLE | MUTABLE | IMMUTABLE |
 
-All tasks run on the **ARM64 (Graviton)** Fargate runtime; "small vs larger" is
-expressed through task CPU/memory and the autoscaling bounds.
+This is a deliberately **minimal, test-grade** cluster in every environment
+(including production). Nodes are small **Graviton (ARM64)** instances; the
+Kubernetes version is left at the EKS default (pin `kubernetes_version` in
+`env.hcl` to lock it).
 
 ## Usage
 
