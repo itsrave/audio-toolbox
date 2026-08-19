@@ -9,7 +9,7 @@ by hand: the AWS trust relationship and the GitHub repository settings.
 - Pipelines: [`ci.yml`](.github/workflows/ci.yml),
   [`cd-dev.yml`](.github/workflows/cd-dev.yml),
   [`cd-staging.yml`](.github/workflows/cd-staging.yml),
-  [`cd-prod.yml`](.github/workflows/cd-prod.yml).
+  [`cd-production.yml`](.github/workflows/cd-production.yml).
 
 Throughout, replace `<OWNER>/<REPO>` with your GitHub slug and `<ACCOUNT_ID>`
 with your 12-digit AWS account ID.
@@ -19,12 +19,12 @@ with your 12-digit AWS account ID.
 ## Checklist
 
 - [ ] AWS: create the GitHub OIDC identity provider
-- [ ] AWS: create one deploy IAM role per environment (`dev`, `staging`, `prod`)
+- [ ] AWS: create one deploy IAM role per environment (`dev`, `staging`, `production`)
 - [ ] GitHub: create Environments `dev`, `staging`, `production`
 - [ ] GitHub: set the `AWS_ROLE_ARN` variable in each environment
 - [ ] GitHub: add **required reviewers** to `production` (the approval gate)
 - [ ] GitHub: branch protection on `main` requiring the `ci` check
-- [ ] Verify with a dev deploy, then a tagged staging release, then approve prod
+- [ ] Verify with a dev deploy, then a tagged staging release, then approve production
 
 ---
 
@@ -43,13 +43,13 @@ aws iam create-open-id-connect-provider \
 
 ## 2. AWS — deploy IAM roles (one per environment)
 
-Create three roles — `audio-toolbox-deploy-dev`, `-staging`, `-prod` — each
+Create three roles — `audio-toolbox-deploy-dev`, `-staging`, `-production` — each
 trusting **only** its GitHub Environment. Because the CD jobs run with
 `environment: <name>`, the OIDC token subject is
 `repo:<OWNER>/<REPO>:environment:<name>`.
 
 **Trust policy** (example for `dev` — change `environment:dev` for the others;
-prod's environment is named `production`):
+production's environment is named `production`):
 
 ```json
 {
@@ -138,9 +138,9 @@ backend plus every service the stack manages:
 > `s3:CreateBucket` statements are only needed for the very first apply that
 > creates the state backend; you may remove them afterward.
 
-**Prod also promotes images across repos.** The `prod` role copies the
+**Production also promotes images across repos.** The `production` role copies the
 staging-validated image, so it must be able to pull from the
-`audio-toolbox-staging` repository as well as push to `audio-toolbox-prod`. The
+`audio-toolbox-staging` repository as well as push to `audio-toolbox-production`. The
 `ecr:*` above covers this in a single account; if you split environments into
 separate accounts, add a cross-account ECR policy.
 
@@ -157,10 +157,10 @@ For each environment add a **variable** (not a secret) named `AWS_ROLE_ARN`:
 | --- | --- |
 | `dev` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-dev` |
 | `staging` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-staging` |
-| `production` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-prod` |
+| `production` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-production` |
 
 On **`production`** only, enable **Required reviewers** and add the people/team
-who approve prod. This is the manual approval gate `cd-prod.yml` waits on — the
+who approve production. This is the manual approval gate `cd-production.yml` waits on — the
 job pauses until someone approves. (Optionally set a deployment branch/tag rule
 and a wait timer.)
 
@@ -194,9 +194,15 @@ Settings → **Branches** → add a rule for `main`:
 | --- | --- | --- |
 | **dev** | merge/push to `main` | Builds `:${SHA}`, deploys automatically |
 | **staging** | push a semver tag `vX.Y.Z` | `git tag v1.2.3 && git push origin v1.2.3` |
-| **prod** | automatic after CD Staging succeeds → **approve** in the `production` environment | Or run **CD Prod** manually via *Run workflow* with a `version` input (e.g. `v1.2.3`) for a re-deploy/rollback |
+| **production** | automatic after CD Staging succeeds → **approve** in the `production` environment | Or run **CD Production** manually via *Run workflow* with a `version` input (e.g. `v1.2.3`) for a re-deploy/rollback |
 
-Prod never rebuilds — it promotes the exact multi-arch image staging validated.
+Production never rebuilds — it promotes the exact multi-arch image staging validated.
+
+**Teardown.** To stop all costs, run the **Destroy** workflow manually
+(*Actions → Destroy → Run workflow*): pick the environment and type its name to
+confirm. It empties the ECR repo and runs `terragrunt run-all destroy`; every
+teardown (any environment) requires `production` approval. The state bucket and lock
+table remain (negligible cost) — delete them by hand for a fully clean account.
 
 ## First run / what to expect
 
@@ -214,7 +220,7 @@ Prod never rebuilds — it promotes the exact multi-arch image staging validated
 | Symptom | Likely cause |
 | --- | --- |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | Trust policy `sub` doesn't match `repo:<OWNER>/<REPO>:environment:<env>`, or the OIDC provider is missing |
-| Prod job never starts | Staging run didn't succeed, or no one approved the `production` environment |
+| Production job never starts | Staging run didn't succeed, or no one approved the `production` environment |
 | `AccessDenied` mid-apply | Deploy role is missing a service permission — widen the policy in step 2 |
-| `docker buildx imagetools create` fails on prod | Prod role can't pull `audio-toolbox-staging`, or that version was never pushed to staging |
+| `docker buildx imagetools create` fails on production | Production role can't pull `audio-toolbox-staging`, or that version was never pushed to staging |
 | Push rejected: file too large | A `.terraform/` provider binary got committed — it's gitignored; remove it from history before pushing |

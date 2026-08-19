@@ -25,7 +25,8 @@ audio-toolbox/
 │       ├── ci.yml        # PR checks: terraform, hadolint, lint, pytest, build
 │       ├── cd-dev.yml    # merge to main  → deploy dev
 │       ├── cd-staging.yml# v*.*.* tag      → deploy staging
-│       └── cd-prod.yml   # after staging + approval → promote to prod
+│       ├── cd-production.yml   # after staging + approval → promote to production
+│       └── destroy.yml   # manual: tear an environment down
 ├── src/                  # FastAPI app + analyzer + tests
 │   ├── main.py
 │   ├── analyzer.py
@@ -40,7 +41,7 @@ audio-toolbox/
 │   │       ├── ecr/          # container registry + scanning + lifecycle
 │   │       ├── alb/          # load balancer, target group, listeners
 │   │       └── ecs/          # Fargate (ARM64) cluster, task def, service
-│   └── terragrunt/           # dev/staging/prod wiring (S3+DynamoDB state)
+│   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
 ├── pyproject.toml        # black + isort config

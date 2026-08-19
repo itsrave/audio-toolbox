@@ -1,5 +1,5 @@
 locals {
-  environment = "prod"
+  environment = "production"
   aws_region  = "eu-west-1"
 
   vpc_cidr_block = "10.2.0.0/16"

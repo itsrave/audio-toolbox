@@ -96,18 +96,18 @@ a bad release automatically.
 | --- | --- | --- |
 | [`cd-dev.yml`](../.github/workflows/cd-dev.yml) | push to `main` | the Git SHA (also tagged `latest`) |
 | [`cd-staging.yml`](../.github/workflows/cd-staging.yml) | push of a `v*.*.*` tag | the semver tag (also `<sha>`, `staging`) |
-| [`cd-prod.yml`](../.github/workflows/cd-prod.yml) | after **CD Staging** succeeds, or manual `workflow_dispatch` | the same semver image, **promoted** from staging (no rebuild) |
+| [`cd-production.yml`](../.github/workflows/cd-production.yml) | after **CD Staging** succeeds, or manual `workflow_dispatch` | the same semver image, **promoted** from staging (no rebuild) |
 
 How the image reaches ECS: each job exports `IMAGE_TAG`, which
 [`env.hcl`](../iac/terragrunt/dev/env.hcl) reads via `get_env("IMAGE_TAG", …)`
 into the ECS task definition, so `terragrunt run-all apply` rolls the service
-onto that exact image. Prod copies the multi-arch manifest staging validated
+onto that exact image. Production copies the multi-arch manifest staging validated
 with `docker buildx imagetools create`, so it runs the identical artifact.
 
 ### Required GitHub configuration
 
 These workflows authenticate to AWS with **OIDC** (no long-lived keys) and gate
-prod behind a GitHub Environment:
+production behind a GitHub Environment:
 
 1. Create GitHub Environments `dev`, `staging`, and `production`. On
    `production`, add **required reviewers** — that is the manual approval gate.
@@ -115,12 +115,23 @@ prod behind a GitHub Environment:
    whose trust policy allows this repo's OIDC subject to assume it. The role
    needs permissions for the state backend (S3 + DynamoDB) and for every service
    the stack manages (VPC/EC2, ECR, ECS, ELB, IAM, CloudWatch Logs, Application
-   Auto Scaling). The prod role also needs pull access to the `audio-toolbox-staging`
+   Auto Scaling). The production role also needs pull access to the `audio-toolbox-staging`
    repository to promote images.
 3. `AWS_REGION` is pinned to `eu-west-1` in the workflows to match
    [`env.hcl`](../iac/terragrunt/dev/env.hcl); change both together if needed.
 
 > Note on "blue/green": the ECS service uses the rolling deployment controller
 > with the circuit breaker (`rollback = true`), not a CodeDeploy blue/green
-> controller. The prod workflow deploys the promoted image and fails the job if
+> controller. The production workflow deploys the promoted image and fails the job if
 > the new deployment does not reach `COMPLETED` (i.e. the breaker rolled back).
+
+### Teardown
+
+[`destroy.yml`](../.github/workflows/destroy.yml) tears an environment down to
+stop incurring costs. It is **manual only** (`workflow_dispatch`): pick the
+environment and type its name to confirm. It empties the ECR repository (so it
+can be deleted), then runs `terragrunt run-all destroy` in reverse dependency
+order. Every teardown — even `dev`/`staging` — runs under the `production`
+environment, so it always waits on the production approval gate. The
+shared Terraform state bucket and DynamoDB lock table are left in place
+(negligible cost) — delete them manually for a fully clean account.

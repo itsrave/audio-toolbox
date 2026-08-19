@@ -22,7 +22,7 @@ terragrunt/
 │   ├── alb/terragrunt.hcl
 │   └── ecs/terragrunt.hcl
 ├── staging/                # same structure, staging/env.hcl
-└── prod/                   # same structure, prod/env.hcl
+└── production/                   # same structure, production/env.hcl
 ```
 
 Each per-module `terragrunt.hcl` is a thin file that `include`s the root (for
@@ -61,7 +61,7 @@ stack can be planned before anything is applied.
 
 ## Per-environment sizing
 
-| | dev | staging | prod |
+| | dev | staging | production |
 |---|-----|---------|------|
 | VPC CIDR | `10.0.0.0/16` | `10.1.0.0/16` | `10.2.0.0/16` |
 | NAT gateways | single | single | one per AZ |
@@ -93,4 +93,4 @@ cd iac/terragrunt/dev
 terragrunt run-all destroy
 ```
 
-Swap `dev` for `staging` or `prod` to target another environment.
+Swap `dev` for `staging` or `production` to target another environment.
