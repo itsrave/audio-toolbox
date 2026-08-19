@@ -1,7 +1,7 @@
 # Setup
 
 One-time configuration to make CI/CD work. Terragrunt provisions all AWS
-infrastructure (VPC, ECR, ALB, ECS) **and** its own state backend (S3 bucket +
+infrastructure (VPC, ECR, EKS) **and** its own state backend (S3 bucket +
 DynamoDB table) on first apply — so this guide covers only what you must create
 by hand: the AWS trust relationship and the GitHub repository settings.
 
@@ -22,6 +22,7 @@ with your 12-digit AWS account ID.
 - [ ] AWS: create one deploy IAM role per environment (`dev`, `staging`, `production`)
 - [ ] GitHub: create Environments `dev`, `staging`, `production`
 - [ ] GitHub: set the `AWS_ROLE_ARN` variable in each environment
+- [ ] GitHub: add the `ARGOCD_REPO_TOKEN` secret **if this repo is private** (Argo CD chart access)
 - [ ] GitHub: add **required reviewers** to `production` (the approval gate)
 - [ ] GitHub: branch protection on `main` requiring the `ci` check
 - [ ] Verify with a dev deploy, then a tagged staging release, then approve production
@@ -107,23 +108,21 @@ backend plus every service the stack manages:
       "Action": [
         "ec2:*",
         "ecr:*",
-        "ecs:*",
+        "eks:*",
         "elasticloadbalancing:*",
         "logs:*",
-        "application-autoscaling:*",
-        "cloudwatch:*",
-        "servicediscovery:*"
+        "cloudwatch:*"
       ],
       "Resource": "*"
     },
     {
-      "Sid": "IamForEcsRoles",
+      "Sid": "IamForClusterRoles",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:TagRole",
+        "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:TagRole", "iam:ListRoleTags",
         "iam:AttachRolePolicy", "iam:DetachRolePolicy",
         "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy",
-        "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+        "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
         "iam:CreateServiceLinkedRole", "iam:PassRole"
       ],
       "Resource": "*"
@@ -132,9 +131,18 @@ backend plus every service the stack manages:
 }
 ```
 
-> **Tighten before real production use.** `*` on EC2/ECS/etc. and `iam:PassRole`
-> on `*` are broad. Once resources exist, scope `PassRole` to the ECS
-> execution/task role ARNs and add resource constraints. The `Bootstrap` and
+The `eks:*` grant is what lets Terragrunt run `CreateCluster`, manage the
+managed node group and the `vpc-cni`/`kube-proxy`/`coredns` add-ons, and create
+the cluster access entries. The `IamForClusterRoles` statement creates and
+passes the two roles the module defines — the control-plane role
+(`audio-toolbox-<env>-eks-cluster`, trusting `eks.amazonaws.com`) and the node
+role (`audio-toolbox-<env>-eks-node`, trusting `ec2.amazonaws.com`) — and
+`iam:CreateServiceLinkedRole` covers the `AWSServiceRoleForAmazonEKS*`
+service-linked roles EKS provisions on first use.
+
+> **Tighten before real production use.** `*` on EC2/EKS/etc. and `iam:PassRole`
+> on `*` are broad. Once resources exist, scope `PassRole` to the two EKS role
+> ARNs above and add resource constraints. The `Bootstrap` and
 > `s3:CreateBucket` statements are only needed for the very first apply that
 > creates the state backend; you may remove them afterward.
 
@@ -173,10 +181,34 @@ Settings → Actions → General:
 - **Workflow permissions**: the default read-only token is fine; the workflows
   request `id-token: write` themselves for OIDC.
 
-No repository-level AWS secrets are required — auth is entirely OIDC + the
-environment `AWS_ROLE_ARN` variables.
+No repository-level AWS secrets are required for AWS auth — that is entirely
+OIDC + the environment `AWS_ROLE_ARN` variables. The one optional secret is the
+Argo CD repository token below.
 
-## 5. GitHub — branch protection for `main`
+## 5. GitHub — Argo CD repository access (private repos only)
+
+CD hands each deploy to Argo CD, which then **continuously polls this repo** for
+the Helm chart. That needs a durable read-only credential — the per-run
+`GITHUB_TOKEN` expires when the job ends, so it cannot be used. **Skip this
+section entirely if the repo is public.**
+
+For a private repo, create a read-only token and expose it to the workflows:
+
+1. Create a **fine-grained PAT** (or a GitHub App installation token) scoped to
+   this repository with **Contents: Read-only**.
+2. Settings → Secrets and variables → Actions → **New repository secret**:
+   `ARGOCD_REPO_TOKEN` = the token.
+3. Optional: set a repository **variable** `ARGOCD_REPO_USERNAME` if your token
+   needs a specific username. The default `x-access-token` works for fine-grained
+   PATs and GitHub App tokens.
+
+Each CD run then registers the credential on its cluster with
+`argocd repo add <repo> --username … --password $ARGOCD_REPO_TOKEN --upsert`
+(the step no-ops when the secret is unset). Equivalently, apply a
+`argocd.argoproj.io/secret-type: repository` Secret into the `argocd` namespace
+yourself — never commit the token to git.
+
+## 6. GitHub — branch protection for `main`
 
 Settings → **Branches** → add a rule for `main`:
 
@@ -192,11 +224,15 @@ Settings → **Branches** → add a rule for `main`:
 
 | Environment | Trigger | Notes |
 | --- | --- | --- |
-| **dev** | merge/push to `main` | Builds `:${SHA}`, deploys automatically |
-| **staging** | push a semver tag `vX.Y.Z` | `git tag v1.2.3 && git push origin v1.2.3` |
-| **production** | automatic after CD Staging succeeds → **approve** in the `production` environment | Or run **CD Production** manually via *Run workflow* with a `version` input (e.g. `v1.2.3`) for a re-deploy/rollback |
+| **dev** | merge/push to `main` | Builds `:${SHA}`, then Argo CD auto-syncs the chart onto EKS |
+| **staging** | push a semver tag `vX.Y.Z` | `git tag v1.2.3 && git push origin v1.2.3`; the pipeline triggers Argo CD's manual sync of the tagged image |
+| **production** | automatic after CD Staging succeeds → **approve** in the `production` environment | After approval the pipeline triggers Argo CD's manual sync; or run **CD Production** via *Run workflow* with a `version` input for a re-deploy/rollback |
 
-Production never rebuilds — it promotes the exact multi-arch image staging validated.
+Production never rebuilds — it promotes the exact multi-arch image staging
+validated. `cd-dev` and `cd-production` install Argo CD on first run and hand the
+release to it (GitOps); the deploy role's bootstrap cluster-admin access entry —
+granted because it created the cluster — is what lets the pipeline run `kubectl`
+and `argocd` against EKS. No extra IAM beyond the `eks:*` grant in step 2.
 
 **Teardown.** To stop all costs, run the **Destroy** workflow manually
 (*Actions → Destroy → Run workflow*): pick the environment and type its name to
@@ -207,8 +243,8 @@ table remain (negligible cost) — delete them by hand for a fully clean account
 ## First run / what to expect
 
 - The **first** `cd-dev` run creates the state bucket, lock table, and all dev
-  infrastructure. Provisioning a VPC with NAT gateways and an ECS service takes
-  several minutes; subsequent runs are incremental.
+  infrastructure. Provisioning a VPC with NAT gateways and an EKS cluster with a
+  managed node group takes several minutes; subsequent runs are incremental.
 - Every Terragrunt command resolves the state bucket name from the account ID
   (`get_aws_account_id()`), so the assumed role must be valid — there is no
   offline/plan-without-credentials path.

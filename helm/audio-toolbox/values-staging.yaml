@@ -1,0 +1,33 @@
+# Staging overrides: a pre-production rehearsal — HA baseline like prod but a
+# smaller footprint sized for the single-node staging cluster. CD injects the
+# semver image tag; `staging` is the moving-tag fallback.
+image:
+  tag: staging
+
+replicaCount: 2
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+config:
+  LOG_LEVEL: info
+
+ingress:
+  enabled: true
+  className: alb
+  hosts:
+    - host: audio-toolbox.staging.local
+      paths:
+        - path: /
+          pathType: Prefix

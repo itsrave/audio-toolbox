@@ -44,6 +44,7 @@ audio-toolbox/
 │   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
 ├── helm/
 │   └── audio-toolbox/    # Helm chart (Deployment, Service, Ingress, HPA, ConfigMap)
+├── argocd/               # ArgoCD AppProject + dev/prod Applications (GitOps)
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
 ├── pyproject.toml        # black + isort config

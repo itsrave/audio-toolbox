@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: audio-toolbox-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: audio-toolbox
+
+  source:
+    repoURL: https://github.com/itsrave/audio-toolbox.git
+    targetRevision: main
+    path: helm/audio-toolbox
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: audio-toolbox-prod
+
+  # Prod is promoted deliberately: no automated block, so rollouts wait for a
+  # manual sync. Prune and selfHeal still run as part of that manual sync.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - Prune=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  revisionHistoryLimit: 10

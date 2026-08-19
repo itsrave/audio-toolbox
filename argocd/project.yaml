@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: audio-toolbox
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: BPM and musical-key detection service (FastAPI)
+
+  sourceRepos:
+    - https://github.com/itsrave/audio-toolbox.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: audio-toolbox-dev
+    - server: https://kubernetes.default.svc
+      namespace: audio-toolbox-staging
+    - server: https://kubernetes.default.svc
+      namespace: audio-toolbox-prod
+
+  # The chart creates only namespaced resources; permit exactly those kinds.
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.k8s.io
+      kind: Ingress
+
+  # Namespaces are the only cluster-scoped resource the apps manage
+  # (via the CreateNamespace=true sync option).
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

@@ -31,13 +31,13 @@ helm upgrade --install audio-toolbox helm/audio-toolbox \
 `values.yaml` holds safe defaults. Environment overlays override the image tag,
 replica count, and resource limits:
 
-| | `values.yaml` | `values-dev.yaml` | `values-prod.yaml` |
-| --- | --- | --- | --- |
-| `image.tag` | `""` (→ appVersion) | `latest` | `stable` |
-| `replicaCount` | 2 | 1 | 3 |
-| `autoscaling.enabled` | true | false | true (3–20) |
-| CPU request/limit | 100m / 500m | 50m / 250m | 500m / 1 |
-| Memory request/limit | 256Mi / 512Mi | 128Mi / 256Mi | 512Mi / 1Gi |
+| | `values.yaml` | `values-dev.yaml` | `values-staging.yaml` | `values-prod.yaml` |
+| --- | --- | --- | --- | --- |
+| `image.tag` | `""` (→ appVersion) | `latest` | `staging` | `stable` |
+| `replicaCount` | 2 | 1 | 2 | 3 |
+| `autoscaling.enabled` | true | false | true (2–4) | true (3–20) |
+| CPU request/limit | 100m / 500m | 50m / 250m | 100m / 500m | 500m / 1 |
+| Memory request/limit | 256Mi / 512Mi | 128Mi / 256Mi | 256Mi / 512Mi | 512Mi / 1Gi |
 
 `image.repository` defaults to `audio-toolbox`; point it at the ECR repository
 for the target environment. Secrets do **not** belong in `config` — use a

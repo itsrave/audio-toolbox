@@ -17,8 +17,9 @@ env:
   AWS_REGION: eu-west-1
   ENVIRONMENT: dev
   ECR_REPOSITORY: audio-toolbox-dev
-  ECS_CLUSTER: audio-toolbox-dev
-  ECS_SERVICE: audio-toolbox-dev
+  CLUSTER_NAME: audio-toolbox-dev
+  ARGOCD_APP: audio-toolbox-dev
+  ARGOCD_VERSION: v2.13.3
   TF_VERSION: "1.15.2"
   TG_VERSION: "1.1.3"
   IMAGE_TAG: ${{ github.sha }}
@@ -27,7 +28,7 @@ env:
 
 jobs:
   deploy:
-    name: Build, push, and deploy to dev
+    name: Build, push, and hand off to Argo CD (dev)
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -59,7 +60,7 @@ jobs:
           terragrunt --version
 
       # Create the ECR repository (and, on first run, the state bucket + lock
-      # table) before pushing the image the ECS task will reference.
+      # table) before pushing the image the workload will reference.
       - name: Ensure ECR repository exists
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}/ecr
         run: terragrunt run --backend-bootstrap -- apply -auto-approve
@@ -78,21 +79,64 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # IMAGE_TAG (= the Git SHA) flows into env.hcl -> the ECS task definition,
-      # so applying the stack rolls the service onto the image just pushed.
-      - name: Apply infrastructure and roll out the service
+      - name: Provision the environment (VPC, ECR, EKS)
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
         run: terragrunt run --all --backend-bootstrap -- apply
 
-      - name: Wait for the ECS deployment to stabilize
-        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+      - uses: azure/setup-kubectl@v4
 
-      - name: Verify the rollout completed
+      - name: Install the Argo CD CLI
         run: |
-          STATE=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-            --query "services[0].deployments[?status=='PRIMARY'].rolloutState | [0]" --output text)
-          echo "Primary rollout state: $STATE"
-          if [ "$STATE" != "COMPLETED" ]; then
-            echo "::error::Deployment did not complete — the ECS circuit breaker may have rolled it back."
-            exit 1
+          curl -sSLo /usr/local/bin/argocd \
+            "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-amd64"
+          chmod +x /usr/local/bin/argocd
+
+      - name: Update kubeconfig for the cluster
+        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+
+      # Idempotent: installs Argo CD on the first run, upgrades to ARGOCD_VERSION
+      # on later runs. The deploy role created the cluster, so it holds the
+      # bootstrap cluster-admin access entry kubectl needs here.
+      - name: Install or upgrade Argo CD
+        run: |
+          kubectl get namespace argocd >/dev/null 2>&1 || kubectl create namespace argocd
+          kubectl apply -n argocd \
+            -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+          kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+          kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+
+      # Give Argo CD durable read access to the chart repo. Skipped for a public
+      # repo (no token); the ephemeral GITHUB_TOKEN is unsuitable because Argo CD
+      # polls the repo continuously, long after the job ends.
+      - name: Configure the chart repository credentials
+        env:
+          REPO_TOKEN: ${{ secrets.ARGOCD_REPO_TOKEN }}
+          REPO_USERNAME: ${{ vars.ARGOCD_REPO_USERNAME }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          if [ -n "$REPO_TOKEN" ]; then
+            argocd repo add "$REPO_URL" \
+              --username "${REPO_USERNAME:-x-access-token}" \
+              --password "$REPO_TOKEN" \
+              --upsert --core
+          else
+            echo "No ARGOCD_REPO_TOKEN set — assuming a public repository, skipping."
           fi
+
+      - name: Register the Argo CD project and dev Application
+        run: |
+          kubectl apply -f argocd/project.yaml
+          kubectl apply -f argocd/application-dev.yaml
+
+      # Point the Application at the immutable image just pushed; the dev
+      # Application's automated sync (self-heal + prune) then rolls it out.
+      # --core talks to the Kubernetes API via KUBECONFIG, so no argocd-server
+      # login is required.
+      - name: Hand the release to Argo CD
+        run: |
+          argocd app set "$ARGOCD_APP" --core \
+            -p image.repository="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}" \
+            -p image.tag="${{ github.sha }}"
+          argocd app sync "$ARGOCD_APP" --core --timeout 300
+          argocd app wait "$ARGOCD_APP" --core --sync --health --timeout 300

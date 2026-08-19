@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: audio-toolbox-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: audio-toolbox
+
+  source:
+    repoURL: https://github.com/itsrave/audio-toolbox.git
+    targetRevision: main
+    path: helm/audio-toolbox
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-dev.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: audio-toolbox-dev
+
+  # Dev tracks main: every push is reconciled automatically, with drift
+  # corrected (selfHeal) and removed resources pruned.
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  revisionHistoryLimit: 10

@@ -1,9 +1,10 @@
 # Infrastructure
 
 Terraform modules live under [`iac/terraform/`](../iac/terraform/); Terragrunt
-wires them per environment under [`iac/terragrunt/`](../iac/terragrunt/). The
-full target design (monitoring, Helm, ArgoCD, CI/CD) is in
-[`../PROJECT.md`](../PROJECT.md); this page documents only what is built.
+wires them per environment under [`iac/terragrunt/`](../iac/terragrunt/); the
+Helm chart and ArgoCD GitOps manifests are documented lower down. The full
+target design (monitoring, CI/CD) is in [`../PROJECT.md`](../PROJECT.md); this
+page documents only what is built.
 
 All modules pin `terraform ~> 1.15` and the `hashicorp/aws ~> 6.0` provider.
 
@@ -101,10 +102,66 @@ helm upgrade --install audio-toolbox helm/audio-toolbox \
 See the chart [`README.md`](../helm/audio-toolbox/README.md); lint it with
 `helm lint helm/audio-toolbox`.
 
-> The CD workflows (`cd-dev`/`cd-staging`/`cd-production`) still target the old
-> **ECS** service and have not been rewired to deploy the chart to EKS — they
-> will need updating (or replacing with a `helm upgrade` step) before they work
-> against this stack.
+> All three CD workflows (`cd-dev`, `cd-staging`, `cd-production`) deploy the
+> chart to EKS through Argo CD (see below), not with a direct `helm upgrade`.
+
+## GitOps (ArgoCD)
+
+[`argocd/`](../argocd/) declares how ArgoCD reconciles the chart onto the
+cluster, so deployments are driven from git rather than an out-of-band `helm
+upgrade`:
+
+- `project.yaml` — an `AppProject` (`audio-toolbox`) that scopes the three
+  Applications to the `audio-toolbox-dev` / `-staging` / `-prod` namespaces,
+  restricts sources to this repo, and whitelists exactly the resource kinds the
+  chart renders (Deployment, Service, ConfigMap, ServiceAccount, HPA, Ingress).
+- `application-dev.yaml` — deploys `helm/audio-toolbox` with
+  `values.yaml` + `values-dev.yaml` into `audio-toolbox-dev`. `automated` sync
+  with `prune` and `selfHeal`, so every push to `main` is reconciled and drift
+  is corrected without intervention.
+- `application-staging.yaml` — the chart with `values-staging.yaml` into
+  `audio-toolbox-staging`. Like production it has **no** `automated` block, so it
+  changes only when the tag-triggered `cd-staging` pipeline syncs it — stable
+  between releases.
+- `application-prod.yaml` — the same chart with `values-prod.yaml` into
+  `audio-toolbox-prod`, also **without** an `automated` block: production waits
+  for a manual sync (prune/self-heal still run as part of that sync).
+
+All three Applications set `CreateNamespace=true`, so the target namespace is
+created on first sync.
+
+### Bootstrapped by CD
+
+The CD pipelines install Argo CD and register these Applications for you — you
+do not apply them by hand. After building the image and running
+`terragrunt apply`, each of `cd-dev`, `cd-staging`, and `cd-production`:
+
+1. `aws eks update-kubeconfig` for the environment's cluster (the deploy role
+   created the cluster, so it holds the bootstrap cluster-admin access entry).
+2. Install or upgrade Argo CD (`ARGOCD_VERSION`) in the `argocd` namespace —
+   idempotent, so re-runs just reconcile it.
+3. Register the chart repository credentials (`argocd repo add --upsert`) from
+   the `ARGOCD_REPO_TOKEN` secret, so Argo CD can pull a **private** repo; the
+   step is skipped when no token is set (public repo). See
+   [`../SETUP.md`](../SETUP.md).
+4. `kubectl apply` `project.yaml` and the environment's Application.
+5. `argocd app set … -p image.repository=<ecr-repo> -p image.tag=<sha|version>`
+   to point the chart at the freshly pushed image, then `argocd app sync` /
+   `argocd app wait`. The CLI runs in `--core` mode (talks to the Kubernetes API
+   via the kubeconfig), so no `argocd-server` login is needed.
+
+CD injects `image.repository`/`image.tag` as Helm parameters, which is why the
+chart default `image.repository: audio-toolbox` is left as a harmless
+placeholder. For **dev** the `argocd app sync` is belt-and-suspenders — the
+Application's automated sync already rolls out the new SHA. For **staging** and
+**production** the Application has no automated sync, so the tag-triggered (and,
+for production, approved) pipeline step is the deliberate promotion.
+
+To reconcile manually against a cluster that already runs Argo CD, the same
+`kubectl apply -n argocd -f argocd/…` commands work; set `image.repository` to
+the per-environment ECR repo
+(`<account>.dkr.ecr.eu-west-1.amazonaws.com/audio-toolbox-<env>`) first, and add
+the repo with `argocd repo add` if it is private.
 
 ## Working with the modules
 
