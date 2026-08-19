@@ -28,4 +28,9 @@ inputs = {
   node_desired_size   = local.env.node_desired_size
   node_min_size       = local.env.node_min_size
   node_max_size       = local.env.node_max_size
+
+  # Extra IAM principals granted cluster-admin via EKS access entries, so people
+  # can reach the cluster with kubectl/argocd. Optional per env (env.hcl); the
+  # GitHub Actions deploy role already has admin as the cluster creator.
+  cluster_admin_principal_arns = try(local.env.cluster_admin_principal_arns, [])
 }

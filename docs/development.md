@@ -28,6 +28,7 @@ All common workflows are wrapped in [`Taskfile.yml`](../Taskfile.yml)
 | `task lint`     | Run all linters (black, isort, terraform fmt, tflint, hadolint)   |
 | `task fmt`      | Auto-format Python (black, isort) and Terraform (`terraform fmt`) |
 | `task tf-plan ENV=dev` | Terragrunt `plan` for an env (`dev`/`staging`/`production`) |
+| `task kubeconfig ENV=dev` | Add the env's EKS cluster to your local kubeconfig (`kubectl`/`argocd`) |
 | `task clean`    | Remove the venv and Python caches                                 |
 
 ## Running locally without Docker

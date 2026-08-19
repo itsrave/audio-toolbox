@@ -56,6 +56,16 @@ small **Graviton (ARM64)** instances, and the core add-ons (`vpc-cni`,
 `kube-proxy`, `coredns` pinned to one replica). Node sizing comes from
 `node_instance_types`, `node_capacity_type` (on-demand/spot), and the
 desired/min/max node counts. It consumes only the `networking` private subnets.
+
+Because `authentication_mode = API`, only the **creating principal** (the
+GitHub Actions deploy role) starts with cluster access, so `aws eks
+update-kubeconfig` / `task kubeconfig` alone yields `Unauthorized` for anyone
+else. Grant additional IAM principals cluster-admin (an EKS access entry +
+`AmazonEKSClusterAdminPolicy`) by listing their ARNs in
+`cluster_admin_principal_arns` — set it per environment via
+`cluster_admin_principal_arns` in [`env.hcl`](../iac/terragrunt/dev/env.hcl),
+then re-apply.
+
 The app is deployed onto the cluster separately, with the
 [Helm chart](../helm/audio-toolbox/) — the module provisions the cluster, not
 the workload. It intentionally omits IRSA, the AWS Load Balancer Controller, and
