@@ -7,6 +7,8 @@ vars:
   COMPOSE_FILE: docker/docker-compose.yml
   DC: "docker compose -f {{.COMPOSE_FILE}}"
   DOCKER: docker
+  PROJECT: audio-toolbox
+  AWS_REGION: eu-west-1
 
 tasks:
   default:
@@ -145,6 +147,14 @@ tasks:
         msg: "Unknown ENV. Use dev, staging, or production."
     cmds:
       - terragrunt run --all --backend-bootstrap -- plan
+
+  kubeconfig:
+    desc: "Add the EKS cluster to your local kubeconfig (ENV=dev|staging|production; default dev)"
+    vars:
+      CLUSTER: '{{.PROJECT}}-{{.ENV | default "dev"}}'
+    cmds:
+      - aws eks update-kubeconfig --name "{{.CLUSTER}}" --region "{{.AWS_REGION}}" --alias "{{.CLUSTER}}"
+      - 'echo "✅ kubectl context set to {{.CLUSTER}} → try: kubectl get pods -A"'
 
   clean:
     desc: Remove the venv and Python caches

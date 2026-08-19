@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write # OIDC federation to AWS
+  id-token: write
   contents: read
 
 env:
@@ -91,11 +91,14 @@ jobs:
           chmod +x /usr/local/bin/argocd
 
       - name: Update kubeconfig for the cluster
-        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+        # `argocd … --core` reads its namespace from the kubeconfig context, so
+        # pin it to argocd or it looks for argocd-cm in `default` and fails.
+        run: |
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+          kubectl config set-context --current --namespace=argocd
 
-      # Idempotent: installs Argo CD on the first run, upgrades to ARGOCD_VERSION
-      # on later runs. The deploy role created the cluster, so it holds the
-      # bootstrap cluster-admin access entry kubectl needs here.
+      # The deploy role created the cluster, so it holds the bootstrap
+      # cluster-admin access entry kubectl relies on here.
       - name: Install or upgrade Argo CD
         run: |
           kubectl get namespace argocd >/dev/null 2>&1 || kubectl create namespace argocd
@@ -105,9 +108,8 @@ jobs:
           kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
 
-      # Give Argo CD durable read access to the chart repo. Skipped for a public
-      # repo (no token); the ephemeral GITHUB_TOKEN is unsuitable because Argo CD
-      # polls the repo continuously, long after the job ends.
+      # Argo CD polls the repo continuously, so it needs a durable token, not the
+      # job's ephemeral GITHUB_TOKEN. Skipped when unset (public repo).
       - name: Configure the chart repository credentials
         env:
           REPO_TOKEN: ${{ secrets.ARGOCD_REPO_TOKEN }}
@@ -128,10 +130,7 @@ jobs:
           kubectl apply -f argocd/project.yaml
           kubectl apply -f argocd/application-staging.yaml
 
-      # Staging has no automated sync — this tag pipeline is its promotion. Point
-      # it at the semver image just pushed, then trigger and wait on the sync.
-      # --core talks to the Kubernetes API via KUBECONFIG, so no argocd-server
-      # login is required.
+      # Staging has no automated sync, so this tag pipeline is its promotion.
       - name: Promote the release through Argo CD
         run: |
           argocd app set "$ARGOCD_APP" --core \
