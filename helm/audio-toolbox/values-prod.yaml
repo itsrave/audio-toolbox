@@ -1,0 +1,22 @@
+# Prod overrides: HA baseline, autoscaling on CPU, larger limits, pinned tag.
+image:
+  tag: stable
+
+replicaCount: 3
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 70
+
+config:
+  LOG_LEVEL: info

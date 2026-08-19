@@ -79,6 +79,18 @@ the whole stack in dependency order. See the Terragrunt
 [`README.md`](../iac/terragrunt/README.md) for the layout, dependency graph, and
 sizing table.
 
+## Helm chart
+
+[`helm/audio-toolbox/`](../helm/audio-toolbox/) packages the same service for a
+Kubernetes cluster: a Deployment (probing `/health`), a Service, an optional
+Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), and a ConfigMap for
+non-secret config. `values-dev.yaml` / `values-prod.yaml` override the image
+tag, replica count, and resource limits. This is a **separate deployment path**
+— the CD pipelines above run the container on **ECS Fargate**, not Kubernetes —
+provided for clusters that prefer Helm. See the chart
+[`README.md`](../helm/audio-toolbox/README.md). Lint it with
+`helm lint helm/audio-toolbox`.
+
 ## Working with the modules
 
 The AWS provider is not vendored, so `terraform init` (which downloads it from

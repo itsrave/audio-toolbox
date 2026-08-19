@@ -42,6 +42,8 @@ audio-toolbox/
 │   │       ├── alb/          # load balancer, target group, listeners
 │   │       └── ecs/          # Fargate (ARM64) cluster, task def, service
 │   └── terragrunt/           # dev/staging/production wiring (S3+DynamoDB state)
+├── helm/
+│   └── audio-toolbox/    # Helm chart (Deployment, Service, Ingress, HPA, ConfigMap)
 ├── docs/                 # this directory
 ├── Taskfile.yml          # task runner (up, dev, test, build, ...)
 ├── pyproject.toml        # black + isort config

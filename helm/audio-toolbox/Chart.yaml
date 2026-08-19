@@ -1,0 +1,15 @@
+apiVersion: v2
+name: audio-toolbox
+description: BPM and musical-key detection service (FastAPI)
+type: application
+# version is the chart version; appVersion tracks the packaged application.
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - audio
+  - bpm
+  - fastapi
+sources:
+  - https://github.com/rave/audio-toolbox
+maintainers:
+  - name: rave

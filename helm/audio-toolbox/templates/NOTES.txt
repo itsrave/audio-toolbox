@@ -1,0 +1,26 @@
+{{ .Chart.Name }} {{ .Chart.AppVersion }} deployed as release "{{ .Release.Name }}".
+
+{{- if .Values.ingress.enabled }}
+
+Reachable via Ingress:
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+
+Get the application URL:
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "audio-toolbox.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo "http://$NODE_IP:$NODE_PORT/health"
+{{- else if contains "LoadBalancer" .Values.service.type }}
+
+Get the application URL (may take a moment for the LB to provision):
+  kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "audio-toolbox.fullname" . }}
+{{- else if contains "ClusterIP" .Values.service.type }}
+
+Port-forward to reach the service locally:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "audio-toolbox.fullname" . }} 8080:{{ .Values.service.port }}
+  echo "http://127.0.0.1:8080/health"
+{{- end }}
