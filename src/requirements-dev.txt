@@ -1,0 +1,4 @@
+# Test/dev dependencies (not shipped in the runtime image).
+-r requirements.txt
+pytest
+httpx

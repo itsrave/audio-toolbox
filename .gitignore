@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Env / secrets
+.env
+
+# Claude Code local (machine-specific) settings
+.claude/settings.local.json
