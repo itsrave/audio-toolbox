@@ -1,0 +1,33 @@
+# VCS / tooling
+.git
+.github
+.gitignore
+.pre-commit-config.yaml
+
+# Python virtualenv & caches
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+**/.pytest_cache
+*.egg-info
+
+# Tests & dev-only requirements (not shipped in the runtime image)
+src/tests
+src/requirements-dev.txt
+
+# Infra / docs not needed to build the app image
+terraform
+terragrunt
+helm
+argocd
+monitoring
+scripts
+docker/docker-compose.yml
+*.md
+.claude
+
+# Local env / secrets
+.env
