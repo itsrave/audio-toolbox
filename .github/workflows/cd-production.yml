@@ -86,7 +86,7 @@ jobs:
 
       - name: Ensure production ECR repository exists
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}/ecr
-        run: terragrunt apply -auto-approve
+        run: terragrunt apply -auto-approve --backend-bootstrap
 
       # Copy the exact multi-arch manifest staging validated into the production repo —
       # no rebuild, so production runs the identical artifact.
@@ -102,7 +102,7 @@ jobs:
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
         env:
           IMAGE_TAG: ${{ steps.ver.outputs.version }}
-        run: terragrunt run-all apply
+        run: terragrunt run-all apply --backend-bootstrap
 
       - name: Wait for the ECS deployment to stabilize
         run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"

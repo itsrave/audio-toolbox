@@ -62,7 +62,7 @@ jobs:
       # table) before pushing the image the ECS task will reference.
       - name: Ensure ECR repository exists
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}/ecr
-        run: terragrunt apply -auto-approve
+        run: terragrunt apply -auto-approve --backend-bootstrap
 
       - name: Build and push image (tagged with the Git SHA)
         uses: docker/build-push-action@v6
@@ -82,7 +82,7 @@ jobs:
       # so applying the stack rolls the service onto the image just pushed.
       - name: Apply infrastructure and roll out the service
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
-        run: terragrunt run-all apply
+        run: terragrunt run-all apply --backend-bootstrap
 
       - name: Wait for the ECS deployment to stabilize
         run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
