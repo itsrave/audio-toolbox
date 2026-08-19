@@ -50,3 +50,37 @@ task test     # .venv/bin/python -m pytest src/tests -q
   result shape, and decode-error handling.
 - `test_api.py` — endpoint tests via FastAPI's `TestClient`: `/health`,
   `/metrics`, and `/analyze` (success, non-audio rejection, metric emission).
+
+## Formatting
+
+Python is formatted with **black** and **isort** (black profile), configured in
+[`pyproject.toml`](../pyproject.toml) at 88 columns to match
+[`.editorconfig`](../.editorconfig). Both ship in `src/requirements-dev.txt`:
+
+```bash
+.venv/bin/black src
+.venv/bin/isort src
+```
+
+CI checks these in `--check` mode, so run them before opening a PR.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull
+request to `main`. Jobs run in parallel:
+
+| Job | What it checks |
+| --- | -------------- |
+| `terraform` | `fmt`, `init -backend=false`, `validate`, and `tflint` per module (matrix: networking, ecr, alb, ecs) |
+| `hadolint` | Lints `docker/Dockerfile` |
+| `python-lint` | `black --check` + `isort --check-only` on `src/` |
+| `pytest` | Runs the test suite |
+| `docker-build` | Builds the image for `linux/amd64` **and** `linux/arm64` (no push) |
+| `ci` | Aggregates the above into one status check |
+
+tflint uses [`iac/terraform/.tflint.hcl`](../iac/terraform/.tflint.hcl) (the
+built-in terraform ruleset plus the AWS ruleset, fetched by `tflint --init`),
+and hadolint uses
+[`.hadolint.yaml`](../.hadolint.yaml) (waives only the version-pin rules). Make
+the `ci` job a **required status check** in the branch protection rules for
+`main` so a PR cannot merge until everything is green.

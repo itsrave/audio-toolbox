@@ -41,9 +41,9 @@ class AnalysisResult:
     """Result of analyzing one audio clip."""
 
     bpm: float
-    key: str          # e.g. "F# minor"
-    tonic: str        # e.g. "F#"
-    mode: str         # "major" | "minor"
+    key: str  # e.g. "F# minor"
+    tonic: str  # e.g. "F#"
+    mode: str  # "major" | "minor"
     key_confidence: float  # correlation strength of the winning key, 0..1
     duration_seconds: float
     sample_rate: int

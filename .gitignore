@@ -9,5 +9,17 @@ venv/
 # Env / secrets
 .env
 
+# Terraform / Terragrunt
+.terraform/
+.terragrunt-cache/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.tfstate.lock.info
+
 # Claude Code local (machine-specific) settings
 .claude/settings.local.json
