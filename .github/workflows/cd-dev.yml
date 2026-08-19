@@ -26,8 +26,10 @@ env:
   TERRAGRUNT_NON_INTERACTIVE: "true"
 
 jobs:
-  deploy:
-    name: Build, push, and deploy to dev
+  # Create the ECR repository (and, on first run, the state bucket + lock table)
+  # before any leg pushes the image the ECS task will reference.
+  ecr:
+    name: Ensure ECR repository
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -38,13 +40,6 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-
-      - name: Log in to Amazon ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
 
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -58,28 +53,130 @@ jobs:
           chmod +x /usr/local/bin/terragrunt
           terragrunt --version
 
-      # Create the ECR repository (and, on first run, the state bucket + lock
-      # table) before pushing the image the ECS task will reference.
       - name: Ensure ECR repository exists
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}/ecr
         run: terragrunt run --backend-bootstrap -- apply -auto-approve
 
-      - name: Build and push image (tagged with the Git SHA)
+  # Build each architecture on its own native runner (no QEMU) and push it to
+  # ECR by digest — the manifest that ties them together is assembled in `merge`.
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: ecr
+    runs-on: ${{ matrix.runner }}
+    environment: dev
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
+          platforms: ${{ matrix.platform }}
           provenance: false
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+          outputs: type=image,name=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }},push-by-digest=true,name-canonical=true,push=true
 
-      # IMAGE_TAG (= the Git SHA) flows into env.hcl -> the ECS task definition,
-      # so applying the stack rolls the service onto the image just pushed.
+      - name: Export the digest
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+
+      - name: Upload the digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Assemble the per-arch digests into one multi-arch manifest, tagged with the
+  # Git SHA (and `latest`), entirely registry-side — no rebuild, no emulation.
+  merge:
+    name: Merge manifest
+    needs: build
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Download the digests
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Create and push the multi-arch manifest
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
+          docker buildx imagetools create \
+            -t "${IMAGE}:${{ github.sha }}" \
+            -t "${IMAGE}:latest" \
+            $(printf "${IMAGE}@sha256:%s " *)
+
+  # IMAGE_TAG (= the Git SHA) flows into env.hcl -> the ECS task definition,
+  # so applying the stack rolls the service onto the image just pushed.
+  deploy:
+    name: Apply infrastructure and roll out the service
+    needs: merge
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Install Terragrunt
+        run: |
+          curl -sSLo /usr/local/bin/terragrunt \
+            "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          chmod +x /usr/local/bin/terragrunt
+          terragrunt --version
+
       - name: Apply infrastructure and roll out the service
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
         run: terragrunt run --all --backend-bootstrap -- apply

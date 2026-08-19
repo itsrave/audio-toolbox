@@ -75,7 +75,7 @@ request to `main`. Jobs run in parallel:
 | `hadolint` | Lints `docker/Dockerfile` |
 | `python-lint` | `black --check` + `isort --check-only` on `src/` |
 | `pytest` | Runs the test suite |
-| `docker-build` | Builds the image for `linux/amd64` **and** `linux/arm64` (no push) |
+| `docker-build` | Builds the image for `linux/amd64` **and** `linux/arm64` (no push) — one matrix leg per arch, each on its **native** runner (`ubuntu-latest` / `ubuntu-24.04-arm`), so nothing is emulated |
 | `ci` | Aggregates the above into one status check |
 
 tflint uses [`iac/terraform/.tflint.hcl`](../iac/terraform/.tflint.hcl) (the
@@ -91,6 +91,14 @@ Three workflows deploy the [Terragrunt](../iac/terragrunt/) stacks. Each builds
 (or promotes) the image, applies the environment with Terragrunt, and rolls the
 ECS service, relying on the module's deployment **circuit breaker** to roll back
 a bad release automatically.
+
+`cd-dev` and `cd-staging` build multi-arch without QEMU: an `ecr` job ensures the
+repository exists, a `build` matrix builds each architecture on its **native**
+runner (`linux/amd64` on `ubuntu-latest`, `linux/arm64` on `ubuntu-24.04-arm`)
+and pushes it to ECR **by digest**, then a `merge` job assembles the two digests
+into one multi-arch manifest with `docker buildx imagetools create` before
+`deploy` applies the stack. `cd-production` skips the build entirely and copies
+the staging-validated manifest across repositories the same way.
 
 | Workflow | Trigger | Image tag deployed |
 | --- | --- | --- |

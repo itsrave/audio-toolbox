@@ -103,13 +103,20 @@ jobs:
       - name: Run tests
         run: python -m pytest src/tests -q
 
+  # One leg per platform, each on its native runner — no QEMU emulation.
   docker-build:
-    name: docker build (amd64 + arm64)
-    runs-on: ubuntu-latest
+    name: docker build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-
-      - uses: docker/setup-qemu-action@v3
 
       - uses: docker/setup-buildx-action@v3
 
@@ -118,10 +125,10 @@ jobs:
         with:
           context: .
           file: docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.platform }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
   # Single required status check for branch protection: stays green only when
   # every job above succeeds.
