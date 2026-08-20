@@ -33,4 +33,8 @@ inputs = {
   # can reach the cluster with kubectl/argocd. Optional per env (env.hcl); the
   # GitHub Actions deploy role already has admin as the cluster creator.
   cluster_admin_principal_arns = try(local.env.cluster_admin_principal_arns, [])
+
+  # Envelope-encrypt Kubernetes secrets with a customer-managed KMS key. Opt-in
+  # per env (env.hcl); recommended on for staging/production.
+  enable_secrets_encryption = try(local.env.enable_secrets_encryption, false)
 }

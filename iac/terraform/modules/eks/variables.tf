@@ -33,9 +33,33 @@ variable "endpoint_private_access" {
 }
 
 variable "public_access_cidrs" {
-  description = "CIDR blocks allowed to reach the public API endpoint. Tighten from the default before any non-test use."
+  description = "CIDR blocks allowed to reach the public API endpoint. The default (0.0.0.0/0) exposes the Kubernetes API server to the entire internet; restrict it to your operator/CI egress ranges before any non-test use, or set endpoint_public_access = false and reach the API from inside the VPC."
   type        = list(string)
   default     = ["0.0.0.0/0"]
+}
+
+variable "cluster_log_types" {
+  description = "Control-plane log types shipped to CloudWatch Logs. The default enables the full audit trail (api, audit, authenticator, controllerManager, scheduler); set to [] to disable."
+  type        = list(string)
+  default     = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+}
+
+variable "cluster_log_retention_days" {
+  description = "Retention (days) for the control-plane CloudWatch log group."
+  type        = number
+  default     = 90
+}
+
+variable "enable_secrets_encryption" {
+  description = "Envelope-encrypt Kubernetes secrets in etcd with a dedicated customer-managed KMS key (with rotation). Recommended for staging/production."
+  type        = bool
+  default     = false
+}
+
+variable "node_root_volume_type" {
+  description = "EBS volume type for the node root volume."
+  type        = string
+  default     = "gp3"
 }
 
 variable "node_instance_types" {

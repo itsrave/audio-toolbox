@@ -22,7 +22,10 @@ VPC foundation the rest of the platform builds on. It provisions:
   `single_nat_gateway`) with per-zone private route tables,
 - an ALB security group (inbound on `alb_ingress_ports` from
   `alb_ingress_cidr_blocks`) and an ECS task security group (inbound on
-  `container_port` from the ALB security group only).
+  `container_port` from the ALB security group only),
+- **VPC flow logs** to CloudWatch Logs (on by default via `enable_flow_logs`),
+  with a dedicated IAM role and a retention-bounded log group, for network
+  auditing and forensics.
 
 Subnets, route tables, NAT gateways, and EIPs are keyed by availability zone
 name through `for_each`, so changing the zone set never reshuffles the
@@ -56,6 +59,18 @@ small **Graviton (ARM64)** instances, and the core add-ons (`vpc-cni`,
 `kube-proxy`, `coredns` pinned to one replica). Node sizing comes from
 `node_instance_types`, `node_capacity_type` (on-demand/spot), and the
 desired/min/max node counts. It consumes only the `networking` private subnets.
+
+Baseline hardening is built in: **control-plane logs** (`api`, `audit`,
+`authenticator`, `controllerManager`, `scheduler`) ship to a retention-bounded
+CloudWatch log group (`cluster_log_types` / `cluster_log_retention_days`); the
+node group runs from a **launch template** that **requires IMDSv2** (hop limit 1,
+closing the pod→node-credential SSRF path) and **encrypts the root EBS volume**;
+and **etcd secrets envelope-encryption** with a dedicated rotating KMS key is
+available via `enable_secrets_encryption` (off by default, **on in production**).
+The Kubernetes API endpoint is still **public by default**
+(`endpoint_public_access = true`, `public_access_cidrs = ["0.0.0.0/0"]`) — the
+variable descriptions flag this; restrict `public_access_cidrs` to your
+operator/CI ranges (or go private-endpoint) before any non-test use.
 
 Because `authentication_mode = API`, only the **creating principal** (the
 GitHub Actions deploy role) starts with cluster access, so `aws eks
@@ -113,7 +128,7 @@ configures the S3 + DynamoDB remote state and generates the AWS provider;
 `_envcommon/` holds one file per module (source, `dependency` blocks, and
 inputs); each `env.hcl` holds the environment's region, CIDRs, and node sizing.
 Every environment — production included — is currently the same minimal,
-test-grade EKS cluster. Running `terragrunt run-all apply` in an environment
+test-grade EKS cluster. Running `terragrunt run --all -- apply` in an environment
 folder deploys the whole stack in dependency order. See the Terragrunt
 [`README.md`](../iac/terragrunt/README.md) for the layout, dependency graph, and
 sizing table.
@@ -122,8 +137,10 @@ sizing table.
 
 [`helm/audio-toolbox/`](../helm/audio-toolbox/) is how the app is deployed onto
 the `eks` cluster: a Deployment (probing `/health`), a Service, an optional
-Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), and a ConfigMap for
-non-secret config. `values-dev.yaml` / `values-prod.yaml` override the image
+Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), a
+PodDisruptionBudget, and a ConfigMap for non-secret config. Replicas spread
+across zones and nodes by default (`defaultTopologySpread`); the PDB keeps one
+pod serving through voluntary disruptions and is disabled in single-replica dev. `values-dev.yaml` / `values-prod.yaml` override the image
 tag, replica count, and resource limits. The **dev** and **staging** overlays
 enable an internet-facing ALB Ingress (`scheme: internet-facing`,
 `target-type: ip`, health check `/health`), provisioned by the AWS Load Balancer
@@ -154,7 +171,8 @@ upgrade`:
 - `project.yaml` — an `AppProject` (`audio-toolbox`) that scopes the three
   Applications to the `audio-toolbox-dev` / `-staging` / `-prod` namespaces,
   restricts sources to this repo, and whitelists exactly the resource kinds the
-  chart renders (Deployment, Service, ConfigMap, ServiceAccount, HPA, Ingress).
+  chart renders (Deployment, Service, ConfigMap, ServiceAccount, HPA,
+  PodDisruptionBudget, Ingress).
 - `application-dev.yaml` — deploys `helm/audio-toolbox` with
   `values.yaml` + `values-dev.yaml` into `audio-toolbox-dev`. `automated` sync
   with `prune` and `selfHeal`, so every push to `main` is reconciled and drift

@@ -11,7 +11,11 @@ sized for testing, not production. It creates:
   spot), in the subnets you pass,
 - the core add-ons (`vpc-cni`, `kube-proxy`, `coredns`) — CoreDNS pinned to a
   single replica so a one-node cluster has no perpetually pending pod,
-- optional extra cluster-admin access entries.
+- optional extra cluster-admin access entries,
+- baseline hardening: control-plane logs to a retention-bounded CloudWatch log
+  group, a node launch template that **requires IMDSv2** and **encrypts the root
+  volume**, and opt-in etcd secrets envelope-encryption
+  (`enable_secrets_encryption`) with a dedicated rotating KMS key.
 
 It intentionally leaves out anything not needed to stand a cluster up and talk
 to it: no IRSA/OIDC IAM provider, no AWS Load Balancer Controller, no cluster

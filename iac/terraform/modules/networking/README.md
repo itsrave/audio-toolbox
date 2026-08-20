@@ -65,6 +65,9 @@ module "networking" {
 | `alb_ingress_ports` | `list(number)` | `[80, 443]` | Ports the ALB accepts. |
 | `container_port` | `number` | `8000` | Port the ECS tasks listen on. |
 | `egress_cidr_blocks` | `list(string)` | `["0.0.0.0/0"]` | CIDRs the security groups may send to. |
+| `enable_flow_logs` | `bool` | `true` | Capture VPC flow logs to CloudWatch Logs. |
+| `flow_log_retention_days` | `number` | `90` | Retention for the flow-log group. |
+| `flow_log_traffic_type` | `string` | `"ALL"` | Traffic captured: `ACCEPT`, `REJECT`, or `ALL`. |
 | `tags` | `map(string)` | `{}` | Tags applied to every resource. |
 
 ## Outputs

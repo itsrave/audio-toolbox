@@ -88,6 +88,29 @@ variable "egress_cidr_blocks" {
   default     = ["0.0.0.0/0"]
 }
 
+variable "enable_flow_logs" {
+  description = "Capture VPC flow logs to CloudWatch Logs for network auditing and forensics."
+  type        = bool
+  default     = true
+}
+
+variable "flow_log_retention_days" {
+  description = "Retention (days) for the VPC flow log group."
+  type        = number
+  default     = 90
+}
+
+variable "flow_log_traffic_type" {
+  description = "Which traffic to capture in the flow logs: ACCEPT, REJECT, or ALL."
+  type        = string
+  default     = "ALL"
+
+  validation {
+    condition     = contains(["ACCEPT", "REJECT", "ALL"], var.flow_log_traffic_type)
+    error_message = "flow_log_traffic_type must be ACCEPT, REJECT, or ALL."
+  }
+}
+
 variable "tags" {
   description = "Tags applied to every resource this module creates."
   type        = map(string)
