@@ -19,7 +19,7 @@ locals {
 
   # Compute: minimal EKS on small Graviton (ARM64) nodes.
   kubernetes_version  = null # EKS default (latest supported); pin e.g. "1.33" to lock
-  node_instance_types = ["t4g.small"]
+  node_instance_types = ["t4g.medium"]
   node_capacity_type  = "SPOT"
   node_desired_size   = 1
   node_min_size       = 1

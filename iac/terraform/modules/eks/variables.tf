@@ -91,6 +91,12 @@ variable "node_disk_size" {
   default     = 20
 }
 
+variable "node_max_pods" {
+  description = "kubelet --max-pods per node. The default suits vpc-cni prefix delegation; without prefix delegation, keep it at or below the instance's ENI-based limit."
+  type        = number
+  default     = 110
+}
+
 variable "node_desired_size" {
   description = "Desired number of nodes."
   type        = number

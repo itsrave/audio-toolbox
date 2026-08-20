@@ -56,9 +56,13 @@ repository ARN, URL, name, and registry ID.
 (`authentication_mode = API`, the creating principal bootstrapped as cluster
 admin), the control-plane and node IAM roles, one **managed node group** on
 small **Graviton (ARM64)** instances, and the core add-ons (`vpc-cni`,
-`kube-proxy`, `coredns` pinned to one replica). Node sizing comes from
-`node_instance_types`, `node_capacity_type` (on-demand/spot), and the
-desired/min/max node counts. It consumes only the `networking` private subnets.
+`kube-proxy`, `coredns` pinned to one replica). `vpc-cni` runs with **prefix
+delegation** and the node group's kubelet `--max-pods` is raised to match
+(`node_max_pods`, default 110), so a `t4g.small` node can host the full ArgoCD +
+monitoring + app workload instead of hitting the ~11-pod ENI-based ceiling. Node
+sizing comes from `node_instance_types`, `node_capacity_type` (on-demand/spot),
+and the desired/min/max node counts. It consumes only the `networking` private
+subnets.
 
 Baseline hardening is built in: **control-plane logs** (`api`, `audit`,
 `authenticator`, `controllerManager`, `scheduler`) ship to a retention-bounded

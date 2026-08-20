@@ -10,7 +10,9 @@ sized for testing, not production. It creates:
 - one **managed node group** (small Graviton / ARM64 by default, on-demand or
   spot), in the subnets you pass,
 - the core add-ons (`vpc-cni`, `kube-proxy`, `coredns`) — CoreDNS pinned to a
-  single replica so a one-node cluster has no perpetually pending pod,
+  single replica so a one-node cluster has no perpetually pending pod, and
+  `vpc-cni` run with **prefix delegation** (paired with a raised `node_max_pods`)
+  so a small node fits far more pods than its ENI-based default ceiling,
 - optional extra cluster-admin access entries,
 - baseline hardening: control-plane logs to a retention-bounded CloudWatch log
   group, a node launch template that **requires IMDSv2** and **encrypts the root
@@ -61,3 +63,7 @@ kubectl port-forward svc/audio-toolbox 8080:80
   x86.
 - **`public_access_cidrs` defaults to `0.0.0.0/0`** for easy test access.
   Restrict it before any real use.
+- **`node_max_pods` defaults to `110`**, which assumes the `vpc-cni` prefix
+  delegation this module enables. If you ever disable prefix delegation, lower it
+  to the instance's ENI-based limit (≈11 on `t4g.small`) or nodes will schedule
+  pods they have no IPs for.

@@ -182,6 +182,26 @@ resource "aws_iam_role_policy_attachment" "node" {
 resource "aws_launch_template" "node" {
   name_prefix = "${var.name_prefix}-ng-"
 
+  # AL2023 nodeadm config, MIME-merged with the EKS-generated bootstrap config by
+  # the managed node group. Raises kubelet --max-pods so the prefix-delegation
+  # IPs (see the vpc-cni addon) are actually schedulable.
+  user_data = base64encode(<<-EOT
+    MIME-Version: 1.0
+    Content-Type: multipart/mixed; boundary="//"
+
+    --//
+    Content-Type: application/node.eks.aws
+
+    apiVersion: node.eks.aws/v1alpha1
+    kind: NodeConfig
+    spec:
+      kubelet:
+        config:
+          maxPods: ${var.node_max_pods}
+    --//--
+  EOT
+  )
+
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
@@ -250,12 +270,22 @@ resource "aws_eks_node_group" "this" {
 # vpc-cni and kube-proxy install against the control plane; coredns needs a node
 # to schedule on, so it waits for the node group.
 
+# Prefix delegation assigns each ENI /28 IPv4 prefixes instead of single
+# secondary IPs, lifting the per-node pod ceiling far above the ENI-count
+# default (~11 on t4g.small). The node's kubelet --max-pods is raised to match
+# in the launch template; without both, IPs stay scarce OR the pod cap bites.
 resource "aws_eks_addon" "vpc_cni" {
   cluster_name                = aws_eks_cluster.this.name
   addon_name                  = "vpc-cni"
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
-  tags                        = var.tags
+  configuration_values = jsonencode({
+    env = {
+      ENABLE_PREFIX_DELEGATION = "true"
+      WARM_PREFIX_TARGET       = "1"
+    }
+  })
+  tags = var.tags
 }
 
 resource "aws_eks_addon" "kube_proxy" {
