@@ -15,6 +15,10 @@ resources:
 autoscaling:
   enabled: false
 
+# Single replica in dev: a PDB with minAvailable 1 would block node drains.
+podDisruptionBudget:
+  enabled: false
+
 config:
   LOG_LEVEL: debug
 

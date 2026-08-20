@@ -10,6 +10,7 @@ Deploys the Audio Toolbox FastAPI service (BPM + key detection) to Kubernetes.
 | `service.yaml` | `ClusterIP` service exposing port `service.port` → container `http` (8000). |
 | `ingress.yaml` | Optional `networking.k8s.io/v1` Ingress (`ingress.enabled`). |
 | `hpa.yaml` | `autoscaling/v2` HorizontalPodAutoscaler; scales on CPU (default 70%). |
+| `pdb.yaml` | `policy/v1` PodDisruptionBudget (`podDisruptionBudget.enabled`); keeps `minAvailable` pods through voluntary disruptions. |
 | `configmap.yaml` | Non-secret config (`config` map) surfaced to the pod as env vars via `envFrom`. |
 | `serviceaccount.yaml` | Dedicated ServiceAccount (`serviceAccount.create`). |
 
@@ -36,10 +37,14 @@ replica count, and resource limits:
 | `image.tag` | `""` (→ appVersion) | `latest` | `staging` | `stable` |
 | `replicaCount` | 2 | 1 | 2 | 3 |
 | `autoscaling.enabled` | true | false | true (2–4) | true (3–20) |
+| `podDisruptionBudget.enabled` | true | false | true | true |
 | CPU request/limit | 100m / 500m | 50m / 250m | 100m / 500m | 500m / 1 |
 | Memory request/limit | 256Mi / 512Mi | 128Mi / 256Mi | 256Mi / 512Mi | 512Mi / 1Gi |
 
 `image.repository` defaults to `audio-toolbox`; point it at the ECR repository
 for the target environment. Secrets do **not** belong in `config` — use a
 Kubernetes Secret. `readOnlyRootFilesystem` defaults to `false` because librosa
-(numba) writes a JIT cache at runtime.
+(numba) writes a JIT cache at runtime. Replicas spread across zones and nodes by
+default (`defaultTopologySpread`; override with `topologySpreadConstraints`); the
+PodDisruptionBudget is disabled in single-replica dev so node drains aren't
+blocked.

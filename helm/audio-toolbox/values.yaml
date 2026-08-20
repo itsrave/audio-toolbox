@@ -79,6 +79,14 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   # targetMemoryUtilizationPercentage: 80
 
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  # maxUnavailable: ""
+
+defaultTopologySpread: true
+topologySpreadConstraints: []
+
 livenessProbe:
   httpGet:
     path: /health
