@@ -155,6 +155,8 @@ jobs:
         run: |
           kubectl apply -f argocd/project.yaml
           kubectl apply -f argocd/application-prod.yaml
+          kubectl apply -f argocd/monitoring/project.yaml
+          kubectl apply -f argocd/monitoring/
 
       # The production Application has no automated sync, so this approved
       # pipeline is its deliberate promotion.

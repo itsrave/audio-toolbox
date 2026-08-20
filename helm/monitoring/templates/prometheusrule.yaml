@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: audio-toolbox
+  labels:
+    app.kubernetes.io/name: audio-toolbox-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  groups:
+    - name: audio-toolbox.rules
+      rules:
+        - alert: AudioToolboxHighErrorRate
+          expr: >-
+            sum by (namespace) (rate(http_requests_total{namespace=~"{{ .Values.namespaceRegex }}",status="5xx"}[{{ .Values.alerts.window }}]))
+            /
+            sum by (namespace) (rate(http_requests_total{namespace=~"{{ .Values.namespaceRegex }}"}[{{ .Values.alerts.window }}]))
+            > {{ divf .Values.alerts.errorRatePercent 100 }}
+          for: {{ .Values.alerts.for }}
+          labels:
+            severity: critical
+            service: audio-toolbox
+          annotations:
+            summary: "audio-toolbox 5xx error rate above {{ .Values.alerts.errorRatePercent }}% in {{ "{{" }} $labels.namespace {{ "}}" }}"
+            description: "5xx error rate is {{ "{{" }} $value | humanizePercentage {{ "}}" }} over the last {{ .Values.alerts.window }}."
+
+        - alert: AudioToolboxHighLatencyP95
+          expr: >-
+            histogram_quantile(0.95,
+              sum by (namespace, le) (rate(http_request_duration_seconds_bucket{namespace=~"{{ .Values.namespaceRegex }}"}[{{ .Values.alerts.window }}]))
+            ) > {{ .Values.alerts.p95LatencySeconds }}
+          for: {{ .Values.alerts.for }}
+          labels:
+            severity: warning
+            service: audio-toolbox
+          annotations:
+            summary: "audio-toolbox p95 latency above {{ .Values.alerts.p95LatencySeconds }}s in {{ "{{" }} $labels.namespace {{ "}}" }}"
+            description: "p95 request latency is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ .Values.alerts.window }}."

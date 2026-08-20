@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: audio-toolbox-dashboard
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: audio-toolbox-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  audio-toolbox.json: |-
+    {{- .Files.Get "dashboards/audio-toolbox.json" | nindent 4 }}

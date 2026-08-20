@@ -1,0 +1,18 @@
+namespaceRegex: "audio-toolbox-.*"
+targetNamespaces:
+  - audio-toolbox-dev
+  - audio-toolbox-staging
+  - audio-toolbox-prod
+
+serviceSelector:
+  app.kubernetes.io/name: audio-toolbox
+
+portName: http
+metricsPath: /metrics
+scrapeInterval: 30s
+
+alerts:
+  errorRatePercent: 5
+  p95LatencySeconds: 2
+  window: 5m
+  for: 5m

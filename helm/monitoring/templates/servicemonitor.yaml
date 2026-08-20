@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: audio-toolbox
+  labels:
+    app.kubernetes.io/name: audio-toolbox-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  namespaceSelector:
+    matchNames:
+      {{- toYaml .Values.targetNamespaces | nindent 6 }}
+  selector:
+    matchLabels:
+      {{- toYaml .Values.serviceSelector | nindent 6 }}
+  endpoints:
+    - port: {{ .Values.portName }}
+      path: {{ .Values.metricsPath }}
+      interval: {{ .Values.scrapeInterval }}

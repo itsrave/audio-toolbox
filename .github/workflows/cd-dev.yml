@@ -132,6 +132,8 @@ jobs:
         run: |
           kubectl apply -f argocd/project.yaml
           kubectl apply -f argocd/application-dev.yaml
+          kubectl apply -f argocd/monitoring/project.yaml
+          kubectl apply -f argocd/monitoring/
 
       - name: Hand the release to Argo CD
         run: |

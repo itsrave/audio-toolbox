@@ -221,6 +221,44 @@ the per-environment ECR repo
 (`<account>.dkr.ecr.eu-west-1.amazonaws.com/audio-toolbox-<env>`) first, and add
 the repo with `argocd repo add` if it is private.
 
+## Monitoring (Prometheus, Grafana, Loki)
+
+The observability stack is GitOps too — the [`argocd/monitoring/`](../argocd/monitoring/)
+manifests, which the CD pipelines `kubectl apply` alongside the app Application,
+so ArgoCD reconciles the stack into a dedicated `monitoring` namespace under its
+own `AppProject`
+([`argocd/monitoring/project.yaml`](../argocd/monitoring/project.yaml), which
+permits the cluster-scoped resources these charts install):
+
+- [`kube-prometheus-stack.yaml`](../argocd/monitoring/kube-prometheus-stack.yaml)
+  — the upstream `kube-prometheus-stack` chart: Prometheus Operator, Prometheus,
+  Grafana, and Alertmanager. Prometheus is configured with
+  `serviceMonitorSelectorNilUsesHelmValues: false` (and the same for rules) so it
+  discovers our `ServiceMonitor`/`PrometheusRule` cluster-wide; Grafana's sidecar
+  loads dashboards from any namespace and gets a Loki datasource.
+- [`loki.yaml`](../argocd/monitoring/loki.yaml) — the upstream
+  `loki-stack` chart (single-binary Loki + Promtail). Promtail ships every pod's
+  logs to Loki with no per-app config; Grafana's built-in Loki datasource makes
+  them queryable alongside metrics.
+- [`audio-toolbox.yaml`](../argocd/monitoring/audio-toolbox.yaml) —
+  deploys the in-repo [`helm/monitoring`](../helm/monitoring/) chart, which is
+  the only app-specific glue:
+  - a **`ServiceMonitor`** scraping the audio-toolbox Service's `/metrics` across
+    the three app namespaces,
+  - a **`PrometheusRule`** with two alerts — `AudioToolboxHighErrorRate` (5xx
+    ratio over 5%) and `AudioToolboxHighLatencyP95` (request p95 over 2s), both
+    evaluated per namespace with a 5m window,
+  - a **Grafana dashboard** (`ConfigMap` labelled `grafana_dashboard: "1"`)
+    showing request rate, p95 latency, 5xx error rate, and analysis-duration p95,
+    all derived from the app's `http_requests_total`,
+    `http_request_duration_seconds`, and `audio_analysis_duration_seconds`
+    metrics.
+
+The upstream chart versions in the two Applications are pinned; bump them with
+`helm search repo <chart> --versions`. The stack Applications have automated
+sync (`prune`/`selfHeal`); `monitoring-audio-toolbox` retries on first bootstrap
+until the Operator's CRDs are established.
+
 ## Working with the modules
 
 The AWS provider is not vendored, so `terraform init` (which downloads it from
