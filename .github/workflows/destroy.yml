@@ -31,11 +31,7 @@ jobs:
   destroy:
     name: Destroy ${{ inputs.environment }}
     runs-on: ubuntu-latest
-    # Always run under `production` so every teardown (even dev/staging) requires
-    # the production approval gate. This also means the production `AWS_ROLE_ARN`
-    # is used for all destroys — in this single-account setup that role already
-    # has account-wide permissions, and its OIDC trust matches this subject.
-    environment: production
+    environment: ${{ inputs.environment }}
     steps:
       - name: Validate confirmation
         run: |
@@ -67,21 +63,22 @@ jobs:
           sudo install -m 0755 terragrunt_linux_amd64 /usr/local/bin/terragrunt
           terragrunt --version
 
-      # ECR won't delete while it holds images, so empty it first.
-      - name: Empty the ECR repository
+      - name: Drain Kubernetes load balancers before VPC teardown
+        continue-on-error: true
         run: |
-          REPO="audio-toolbox-${{ inputs.environment }}"
-          if aws ecr describe-repositories --repository-names "$REPO" >/dev/null 2>&1; then
-            IDS=$(aws ecr list-images --repository-name "$REPO" --query 'imageIds[*]' --output json)
-            if [ "$IDS" != "[]" ]; then
-              aws ecr batch-delete-image --repository-name "$REPO" --image-ids "$IDS" >/dev/null
-              echo "Deleted all images from $REPO."
-            else
-              echo "$REPO is already empty."
-            fi
-          else
-            echo "$REPO does not exist; skipping."
+          cluster="audio-toolbox-${{ inputs.environment }}"
+          if ! aws eks describe-cluster --name "$cluster" >/dev/null 2>&1; then
+            echo "Cluster $cluster gone already; nothing to drain."
+            exit 0
           fi
+          aws eks update-kubeconfig --name "$cluster"
+          # Deleting these lets the in-cluster cloud controller de-provision the
+          # ELBs/ENIs it created; otherwise they orphan and block subnet/IGW delete.
+          kubectl delete svc --all-namespaces \
+            --field-selector spec.type=LoadBalancer --ignore-not-found --wait=true
+          kubectl delete ingress --all-namespaces --all --ignore-not-found --wait=true
+          echo "Waiting for load balancers to detach their ENIs..."
+          sleep 60
 
       - name: Terragrunt destroy (reverse dependency order)
         working-directory: iac/terragrunt/${{ inputs.environment }}

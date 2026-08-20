@@ -15,7 +15,7 @@ dependency "networking" {
   mock_outputs = {
     private_subnet_ids = ["subnet-mock0", "subnet-mock1"]
   }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "destroy"]
 }
 
 inputs = {

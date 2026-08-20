@@ -16,7 +16,7 @@ dependency "eks" {
     oidc_provider_arn = "arn:aws:iam::000000000000:oidc-provider/mock"
     oidc_issuer_url   = "https://oidc.eks.eu-west-1.amazonaws.com/id/MOCK"
   }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "destroy"]
 }
 
 inputs = {
