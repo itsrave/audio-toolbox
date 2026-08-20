@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  PYTHON: python3.12
+  PYTHON: python3.13
   VENV: .venv
   PORT: "8000"
   COMPOSE_FILE: docker/docker-compose.yml

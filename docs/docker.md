@@ -7,11 +7,12 @@ Two files live under `docker/`:
 
 ## Image (`docker/Dockerfile`)
 
-Multi-stage build parameterized by `PYTHON_VERSION` (default `3.12`).
+Multi-stage build parameterized by `PYTHON_VERSION` (default `3.13`).
 
 - **builder stage** — installs `build-essential`, creates a venv at
-  `/opt/venv`, and installs `src/requirements.txt` (runtime deps only).
-- **runtime stage** — `python:3.12-slim` with `libsndfile1` (needed by
+  `/opt/venv`, and installs `src/requirements.txt` (runtime deps, pinned to
+  exact versions).
+- **runtime stage** — `python:3.13-slim` with `libsndfile1` (needed by
   `soundfile`/`librosa` for audio decode), copies the venv from the builder,
   and copies only `main.py` + `analyzer.py` into `/app`.
 - Runs as a non-root user (`appuser`, uid `10001`).

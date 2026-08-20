@@ -5,7 +5,7 @@ All common workflows are wrapped in [`Taskfile.yml`](../Taskfile.yml)
 
 ## Environment
 
-- Python `3.12` (`PYTHON` var in the Taskfile).
+- Python `3.13` (`PYTHON` var in the Taskfile).
 - Virtualenv at `.venv/`, created and populated by `task venv`.
 - Default API port `8000` (`PORT` var).
 
@@ -108,7 +108,7 @@ request to `main`. Jobs run in parallel:
 
 | Job | What it checks |
 | --- | -------------- |
-| `terraform` | `fmt`, `init -backend=false`, `validate`, and `tflint` per module (matrix: networking, ecr, alb, ecs) |
+| `terraform` | `fmt`, `init -backend=false`, `validate`, and `tflint` per module (matrix: networking, ecr, alb, eks) |
 | `hadolint` | Lints `docker/Dockerfile` |
 | `python-lint` | `black --check` + `isort --check-only` on `src/` |
 | `pytest` | Runs the test suite |
@@ -167,7 +167,7 @@ production behind a GitHub Environment:
 [`destroy.yml`](../.github/workflows/destroy.yml) tears an environment down to
 stop incurring costs. It is **manual only** (`workflow_dispatch`): pick the
 environment and type its name to confirm. It empties the ECR repository (so it
-can be deleted), then runs `terragrunt run-all destroy` in reverse dependency
+can be deleted), then runs `terragrunt run --all -- destroy` in reverse dependency
 order. Every teardown — even `dev`/`staging` — runs under the `production`
 environment, so it always waits on the production approval gate. The
 shared Terraform state bucket and DynamoDB lock table are left in place
