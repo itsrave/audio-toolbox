@@ -2,9 +2,8 @@
 
 Terraform modules live under [`iac/terraform/`](../iac/terraform/); Terragrunt
 wires them per environment under [`iac/terragrunt/`](../iac/terragrunt/); the
-Helm chart and ArgoCD GitOps manifests are documented lower down. The full
-target design (monitoring, CI/CD) is in [`../PROJECT.md`](../PROJECT.md); this
-page documents only what is built.
+Helm chart, Argo CD GitOps manifests and the monitoring stack are documented
+lower down.
 
 All modules pin `terraform ~> 1.15` and the `hashicorp/aws ~> 6.0` provider.
 

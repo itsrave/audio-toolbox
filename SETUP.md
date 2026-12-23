@@ -203,8 +203,13 @@ customer-managed key); with the default `false` the secret uses the AWS-managed
 > new version with `aws iam create-policy-version --set-as-default` instead.
 
 > **Tighten before real production use.** `*` on EC2/EKS/etc. and `iam:PassRole`
-> on `*` are broad. Once resources exist, scope `PassRole` to the two EKS role
-> ARNs above and add resource constraints. The `Bootstrap` and
+> on `*` are broad. More importantly, `iam:CreateRole`, `iam:AttachRolePolicy`
+> and `iam:PutRolePolicy` on `*` let the deploy role grant itself, or a new role
+> it can assume, any permission, so in practice it is account admin. The fix is
+> an IAM permissions boundary: require one on every role it creates
+> (`iam:PermissionsBoundary` condition), scope the IAM actions to
+> `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-*`, and scope `PassRole` to the
+> EKS cluster, node and flow-log roles. The `Bootstrap` and
 > `s3:CreateBucket` statements are only needed for the very first apply that
 > creates the state backend; you may remove them afterward.
 
@@ -303,7 +308,7 @@ Settings → **Branches** → add a rule for `main`:
 | **production** | automatic after CD Staging succeeds → **approve** in the `production` environment | After approval the pipeline triggers Argo CD's manual sync; or run **CD Production** via *Run workflow* with a `version` input for a re-deploy/rollback |
 
 Production never rebuilds — it promotes the exact multi-arch image staging
-validated. `cd-dev` and `cd-production` install Argo CD on first run and hand the
+validated. All three CD workflows install Argo CD on first run and hand the
 release to it (GitOps); the deploy role's bootstrap cluster-admin access entry —
 granted because it created the cluster — is what lets the pipeline run `kubectl`
 and `argocd` against EKS. No extra IAM beyond the `eks:*` grant in step 2.
@@ -324,8 +329,10 @@ account.
 - Every Terragrunt command resolves the state bucket name from the account ID
   (`get_aws_account_id()`), so the assumed role must be valid — there is no
   offline/plan-without-credentials path.
-- The generated provider pins `allowed_account_ids`, so a role in the wrong
-  account fails fast instead of deploying somewhere unexpected.
+- The generated provider sets `allowed_account_ids` from the same
+  `get_aws_account_id()` call, so it always matches the current credentials. It
+  does not protect against deploying with a role from the wrong account; check
+  the account ID in each `AWS_ROLE_ARN` instead.
 
 ## Troubleshooting
 

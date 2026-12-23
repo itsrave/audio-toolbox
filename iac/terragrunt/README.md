@@ -42,7 +42,9 @@ they do not already exist.
 
 Because the bucket name and provider `allowed_account_ids` are derived from
 `get_aws_account_id()`, valid AWS credentials must be present for **any**
-Terragrunt command (including `plan`/`validate`), not just `apply`.
+Terragrunt command (including `plan`/`validate`), not just `apply`. For the same
+reason `allowed_account_ids` always matches the current credentials and does not
+guard against a wrong-account role.
 
 ## Dependency graph
 
