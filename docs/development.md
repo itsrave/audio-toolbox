@@ -34,11 +34,12 @@ All common workflows are wrapped in [`Taskfile.yml`](../Taskfile.yml)
 ## Running locally without Docker
 
 ```bash
-task dev      # http://localhost:8000  (docs at /docs, metrics at /metrics)
+task serve    # http://localhost:8000  (docs at /docs, metrics at /metrics)
 ```
 
-`dev` depends on `venv`, so the environment is provisioned on first run. It
-launches `uvicorn main:app --reload` from inside `src/`.
+`serve` depends on `venv`, so the environment is provisioned on first run. It
+launches `uvicorn main:app --reload` from inside `src/`. `task dev` runs the
+same app in the Docker Compose stack instead.
 
 ## Tests
 
@@ -125,9 +126,10 @@ the `ci` job a **required status check** in the branch protection rules for
 ## Continuous delivery
 
 Three workflows deploy the [Terragrunt](../iac/terragrunt/) stacks. Each builds
-(or promotes) the image, applies the environment with Terragrunt, and rolls the
-ECS service, relying on the module's deployment **circuit breaker** to roll back
-a bad release automatically.
+(or promotes) the image, applies the environment with Terragrunt, installs or
+upgrades Argo CD on the cluster, and hands the release to the environment's
+Argo CD Application, then waits until it is synced and healthy. See
+[`infrastructure.md`](infrastructure.md#bootstrapped-by-cd) for the steps.
 
 | Workflow | Trigger | Image tag deployed |
 | --- | --- | --- |
@@ -135,11 +137,15 @@ a bad release automatically.
 | [`cd-staging.yml`](../.github/workflows/cd-staging.yml) | push of a `v*.*.*` tag | the semver tag (also `<sha>`, `staging`) |
 | [`cd-production.yml`](../.github/workflows/cd-production.yml) | after **CD Staging** succeeds, or manual `workflow_dispatch` | the same semver image, **promoted** from staging (no rebuild) |
 
-How the image reaches ECS: each job exports `IMAGE_TAG`, which
-[`env.hcl`](../iac/terragrunt/dev/env.hcl) reads via `get_env("IMAGE_TAG", …)`
-into the ECS task definition, so `terragrunt run-all apply` rolls the service
-onto that exact image. Production copies the multi-arch manifest staging validated
-with `docker buildx imagetools create`, so it runs the identical artifact.
+How the image reaches the cluster: the pipeline runs `argocd app set` with
+`image.repository` and `image.tag` as Helm parameters; staging and production
+also pin the Application's source revision to the release tag, so chart and
+image come from the same commit. Production copies the multi-arch manifest
+staging validated with `docker buildx imagetools create`, so it runs the
+identical artifact, and skips the copy when that version is already promoted.
+Rollouts are Kubernetes rolling updates gated by the readiness probe; there is
+no blue/green or automatic rollback. To roll back production, run **CD
+Production** with an earlier `version`.
 
 ### Required GitHub configuration
 
@@ -151,16 +157,14 @@ production behind a GitHub Environment:
 2. In each environment, set a variable `AWS_ROLE_ARN` pointing at an IAM role
    whose trust policy allows this repo's OIDC subject to assume it. The role
    needs permissions for the state backend (S3 + DynamoDB) and for every service
-   the stack manages (VPC/EC2, ECR, ECS, ELB, IAM, CloudWatch Logs, Application
-   Auto Scaling). The production role also needs pull access to the `audio-toolbox-staging`
-   repository to promote images.
-3. `AWS_REGION` is pinned to `eu-west-1` in the workflows to match
+   the stack manages (VPC/EC2, ECR, EKS, ELB, IAM, KMS, Secrets Manager,
+   CloudWatch Logs); [`SETUP.md`](../SETUP.md) has the policy. The production
+   role also needs pull access to the `audio-toolbox-staging` repository to
+   promote images.
+3. Optionally set `CLUSTER_ADMIN_PRINCIPAL_ARNS` per environment to grant people
+   `kubectl` access (see [`SETUP.md`](../SETUP.md)).
+4. `AWS_REGION` is pinned to `eu-west-1` in the workflows to match
    [`env.hcl`](../iac/terragrunt/dev/env.hcl); change both together if needed.
-
-> Note on "blue/green": the ECS service uses the rolling deployment controller
-> with the circuit breaker (`rollback = true`), not a CodeDeploy blue/green
-> controller. The production workflow deploys the promoted image and fails the job if
-> the new deployment does not reach `COMPLETED` (i.e. the breaker rolled back).
 
 ### Teardown
 

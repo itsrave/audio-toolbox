@@ -10,6 +10,6 @@ keywords:
   - bpm
   - fastapi
 sources:
-  - https://github.com/rave/audio-toolbox
+  - https://github.com/itsrave/audio-toolbox
 maintainers:
   - name: rave
