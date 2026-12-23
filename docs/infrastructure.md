@@ -20,9 +20,8 @@ VPC foundation the rest of the platform builds on. It provisions:
 - an internet gateway and public route table,
 - NAT gateways (one per zone, or a single shared gateway via
   `single_nat_gateway`) with per-zone private route tables,
-- an ALB security group (inbound on `alb_ingress_ports` from
-  `alb_ingress_cidr_blocks`) and an ECS task security group (inbound on
-  `container_port` from the ALB security group only),
+- subnet tags for AWS Load Balancer Controller discovery (the controller creates
+  and owns the load balancer security groups itself),
 - **VPC flow logs** to CloudWatch Logs (on by default via `enable_flow_logs`),
   with a dedicated IAM role and a retention-bounded log group, for network
   auditing and forensics.
@@ -33,8 +32,8 @@ addresses of unrelated resources. Every input is a variable — nothing is
 hardcoded except the semantic `0.0.0.0/0` default-route destination.
 
 Outputs expose the VPC ID and CIDR, public/private subnet IDs (as ordered lists
-and as zone-keyed maps), NAT and internet gateway IDs, and the two security
-group IDs, for consumption by the ECS, ALB, and ECR modules.
+and as zone-keyed maps), and the NAT and internet gateway IDs; `eks` and `alb`
+consume the private subnets and the VPC ID.
 
 See the module [`README.md`](../iac/terraform/modules/networking/README.md) for
 the full input/output contract and the

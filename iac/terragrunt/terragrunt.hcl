@@ -1,8 +1,6 @@
 locals {
   project = "audio-toolbox"
 
-  container_port = 8000
-
   env_vars    = read_terragrunt_config(find_in_parent_folders("env.hcl"))
   env         = local.env_vars.locals
   environment = local.env.environment

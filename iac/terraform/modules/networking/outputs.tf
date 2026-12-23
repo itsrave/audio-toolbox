@@ -37,13 +37,3 @@ output "nat_gateway_ids" {
   description = "IDs of the NAT gateways, ordered by availability zone name."
   value       = [for zone in sort(keys(aws_nat_gateway.this)) : aws_nat_gateway.this[zone].id]
 }
-
-output "alb_security_group_id" {
-  description = "ID of the security group for the application load balancer."
-  value       = aws_security_group.alb.id
-}
-
-output "ecs_tasks_security_group_id" {
-  description = "ID of the security group for the ECS tasks."
-  value       = aws_security_group.ecs_tasks.id
-}

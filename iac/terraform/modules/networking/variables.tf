@@ -59,35 +59,6 @@ variable "single_nat_gateway" {
   default     = false
 }
 
-variable "alb_ingress_cidr_blocks" {
-  description = "IPv4 CIDR blocks allowed to reach the ALB security group."
-  type        = list(string)
-  default     = ["0.0.0.0/0"]
-}
-
-variable "alb_ingress_ports" {
-  description = "TCP ports the ALB security group accepts inbound traffic on."
-  type        = list(number)
-  default     = [80, 443]
-}
-
-variable "container_port" {
-  description = "TCP port the ECS tasks listen on and that the ALB security group is allowed to reach."
-  type        = number
-  default     = 8000
-
-  validation {
-    condition     = var.container_port > 0 && var.container_port <= 65535
-    error_message = "container_port must be between 1 and 65535."
-  }
-}
-
-variable "egress_cidr_blocks" {
-  description = "IPv4 CIDR blocks the security groups are allowed to send outbound traffic to."
-  type        = list(string)
-  default     = ["0.0.0.0/0"]
-}
-
 variable "enable_flow_logs" {
   description = "Capture VPC flow logs to CloudWatch Logs for network auditing and forensics."
   type        = bool

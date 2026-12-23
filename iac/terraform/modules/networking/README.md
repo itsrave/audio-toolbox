@@ -2,7 +2,9 @@
 
 Reusable VPC networking foundation for the Audio Toolbox service: a VPC with
 public and private subnets across two or more availability zones, an internet
-gateway, NAT gateways, route tables, and the ALB and ECS task security groups.
+gateway, NAT gateways, route tables, and VPC flow logs. Load balancer security
+groups are not defined here: the AWS Load Balancer Controller creates and owns
+them per Ingress.
 
 Every value is supplied through variables — the module hardcodes nothing except
 the semantic default-route destination (`0.0.0.0/0`).
@@ -12,10 +14,8 @@ the semantic default-route destination (`0.0.0.0/0`).
 - **Public subnets** route to the internet gateway and auto-assign public IPs.
 - **Private subnets** route outbound through a NAT gateway (one per zone by
   default, or a single shared gateway when `single_nat_gateway = true`).
-- **ALB security group** allows inbound on `alb_ingress_ports` from
-  `alb_ingress_cidr_blocks`.
-- **ECS task security group** allows inbound on `container_port` only from the
-  ALB security group.
+- Subnets carry the `kubernetes.io/role/elb` / `internal-elb` tags the AWS Load
+  Balancer Controller uses for subnet discovery.
 
 Subnets, route tables, NAT gateways, and EIPs are keyed by availability zone
 name via `for_each`, so adding or removing a zone never reshuffles the
@@ -42,7 +42,6 @@ module "networking" {
   }
 
   single_nat_gateway = true
-  container_port     = 8000
 
   tags = {
     Project     = "audio-toolbox"
@@ -61,10 +60,6 @@ module "networking" {
 | `enable_dns_support` | `bool` | `true` | Enable DNS resolution in the VPC. |
 | `enable_dns_hostnames` | `bool` | `true` | Assign public DNS hostnames to instances. |
 | `single_nat_gateway` | `bool` | `false` | Share one NAT gateway across all private subnets. |
-| `alb_ingress_cidr_blocks` | `list(string)` | `["0.0.0.0/0"]` | CIDRs allowed to reach the ALB. |
-| `alb_ingress_ports` | `list(number)` | `[80, 443]` | Ports the ALB accepts. |
-| `container_port` | `number` | `8000` | Port the ECS tasks listen on. |
-| `egress_cidr_blocks` | `list(string)` | `["0.0.0.0/0"]` | CIDRs the security groups may send to. |
 | `enable_flow_logs` | `bool` | `true` | Capture VPC flow logs to CloudWatch Logs. |
 | `flow_log_retention_days` | `number` | `90` | Retention for the flow-log group. |
 | `flow_log_traffic_type` | `string` | `"ALL"` | Traffic captured: `ACCEPT`, `REJECT`, or `ALL`. |
@@ -82,8 +77,6 @@ module "networking" {
 | `public_subnet_ids_by_zone` | Map of zone name → public subnet ID. |
 | `private_subnet_ids_by_zone` | Map of zone name → private subnet ID. |
 | `nat_gateway_ids` | NAT gateway IDs, ordered by zone name. |
-| `alb_security_group_id` | ID of the ALB security group. |
-| `ecs_tasks_security_group_id` | ID of the ECS task security group. |
 
 ## Examples
 

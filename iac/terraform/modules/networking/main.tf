@@ -7,14 +7,6 @@ locals {
     for zone in keys(var.availability_zones) :
     zone => var.single_nat_gateway ? aws_nat_gateway.this[local.nat_gateway_zones[0]].id : aws_nat_gateway.this[zone].id
   }
-
-  alb_ingress_rules = {
-    for pair in setproduct(var.alb_ingress_cidr_blocks, var.alb_ingress_ports) :
-    "${pair[0]}_${pair[1]}" => {
-      cidr_block = pair[0]
-      port       = pair[1]
-    }
-  }
 }
 
 resource "aws_vpc" "this" {
@@ -125,76 +117,6 @@ resource "aws_route_table_association" "private" {
 
   subnet_id      = each.value.id
   route_table_id = aws_route_table.private[each.key].id
-}
-
-resource "aws_security_group" "alb" {
-  name_prefix = "${var.name_prefix}-alb-"
-  description = "Ingress from clients to the application load balancer."
-  vpc_id      = aws_vpc.this.id
-
-  tags = merge(var.tags, { Name = "${var.name_prefix}-alb" })
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "alb" {
-  for_each = local.alb_ingress_rules
-
-  security_group_id = aws_security_group.alb.id
-  description       = "Inbound traffic to the ALB on port ${each.value.port}."
-  cidr_ipv4         = each.value.cidr_block
-  from_port         = each.value.port
-  to_port           = each.value.port
-  ip_protocol       = "tcp"
-
-  tags = var.tags
-}
-
-resource "aws_vpc_security_group_egress_rule" "alb" {
-  for_each = toset(var.egress_cidr_blocks)
-
-  security_group_id = aws_security_group.alb.id
-  description       = "All outbound traffic from the ALB."
-  cidr_ipv4         = each.value
-  ip_protocol       = "-1"
-
-  tags = var.tags
-}
-
-resource "aws_security_group" "ecs_tasks" {
-  name_prefix = "${var.name_prefix}-ecs-tasks-"
-  description = "Ingress from the ALB to the ECS tasks."
-  vpc_id      = aws_vpc.this.id
-
-  tags = merge(var.tags, { Name = "${var.name_prefix}-ecs-tasks" })
-
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "ecs_tasks_from_alb" {
-  security_group_id            = aws_security_group.ecs_tasks.id
-  description                  = "Inbound traffic from the ALB to the ECS tasks on the container port."
-  referenced_security_group_id = aws_security_group.alb.id
-  from_port                    = var.container_port
-  to_port                      = var.container_port
-  ip_protocol                  = "tcp"
-
-  tags = var.tags
-}
-
-resource "aws_vpc_security_group_egress_rule" "ecs_tasks" {
-  for_each = toset(var.egress_cidr_blocks)
-
-  security_group_id = aws_security_group.ecs_tasks.id
-  description       = "All outbound traffic from the ECS tasks."
-  cidr_ipv4         = each.value
-  ip_protocol       = "-1"
-
-  tags = var.tags
 }
 
 # --- VPC flow logs ---
