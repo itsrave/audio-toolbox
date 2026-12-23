@@ -297,9 +297,11 @@ and `argocd` against EKS. No extra IAM beyond the `eks:*` grant in step 2.
 
 **Teardown.** To stop all costs, run the **Destroy** workflow manually
 (*Actions → Destroy → Run workflow*): pick the environment and type its name to
-confirm. It empties the ECR repo and runs `terragrunt run-all destroy`; every
-teardown (any environment) requires `production` approval. The state bucket and lock
-table remain (negligible cost) — delete them by hand for a fully clean account.
+confirm. It removes the Argo CD Applications and Kubernetes load balancers, then
+runs `terragrunt run --all -- destroy`. It runs under the chosen environment, so
+only a production teardown waits for production approval. The state bucket and
+lock table remain (negligible cost); delete them by hand for a fully clean
+account.
 
 ## First run / what to expect
 

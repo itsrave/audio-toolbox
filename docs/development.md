@@ -166,9 +166,11 @@ production behind a GitHub Environment:
 
 [`destroy.yml`](../.github/workflows/destroy.yml) tears an environment down to
 stop incurring costs. It is **manual only** (`workflow_dispatch`): pick the
-environment and type its name to confirm. It empties the ECR repository (so it
-can be deleted), then runs `terragrunt run --all -- destroy` in reverse dependency
-order. Every teardown — even `dev`/`staging` — runs under the `production`
-environment, so it always waits on the production approval gate. The
-shared Terraform state bucket and DynamoDB lock table are left in place
-(negligible cost) — delete them manually for a fully clean account.
+environment and type its name to confirm. It runs under the chosen GitHub
+Environment (so production teardown waits on the production reviewers), deletes
+the Argo CD Applications and any Kubernetes load balancers so their ALBs and
+ENIs are released, then runs `terragrunt run --all -- destroy` in reverse
+dependency order. ECR repositories are created with `force_delete`, so images
+do not block the destroy. The shared Terraform state bucket and DynamoDB lock
+table are left in place (negligible cost); delete them manually for a fully
+clean account.

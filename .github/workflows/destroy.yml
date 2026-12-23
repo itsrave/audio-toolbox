@@ -33,13 +33,17 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
+      # Free-text input: pass it through env, never through ${{ }} in the script.
       - name: Validate confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          TARGET: ${{ inputs.environment }}
         run: |
-          if [ "${{ inputs.confirm }}" != "${{ inputs.environment }}" ]; then
-            echo "::error::Confirmation '${{ inputs.confirm }}' does not match '${{ inputs.environment }}'. Aborting."
+          if [ "$CONFIRM" != "$TARGET" ]; then
+            echo "::error::Confirmation does not match '$TARGET'. Aborting."
             exit 1
           fi
-          echo "Confirmed destruction of '${{ inputs.environment }}'."
+          echo "Confirmed destruction of '$TARGET'."
 
       - uses: actions/checkout@v4
 
@@ -72,6 +76,12 @@ jobs:
             exit 0
           fi
           aws eks update-kubeconfig --name "$cluster"
+          # Remove the Argo CD Applications first: with selfHeal on, Argo CD would
+          # recreate a deleted Ingress (and its ALB) right away. Their resources
+          # finalizer deletes the managed resources before the Application goes.
+          if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then
+            kubectl delete applications.argoproj.io -n argocd --all --wait=true --timeout=10m
+          fi
           # Deleting these lets the in-cluster cloud controller de-provision the
           # ELBs/ENIs it created; otherwise they orphan and block subnet/IGW delete.
           kubectl delete svc --all-namespaces \
