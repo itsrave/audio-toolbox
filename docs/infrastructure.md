@@ -255,8 +255,10 @@ permits the cluster-scoped resources these charts install):
   - a **Grafana dashboard** (`ConfigMap` labelled `grafana_dashboard: "1"`)
     showing request rate, p95 latency, 5xx error rate, and analysis-duration p95,
     all derived from the app's `http_requests_total`,
-    `http_request_duration_seconds`, and `audio_analysis_duration_seconds`
-    metrics.
+    `http_request_duration_highr_seconds`, and `audio_analysis_duration_seconds`
+    metrics. Latency uses the `highr` histogram (buckets up to 60 s): the
+    per-handler `http_request_duration_seconds` stops at a 1 s bucket, so its p95
+    can never exceed 1 s and a 2 s threshold on it would never fire.
 
 The upstream chart versions in the two Applications are pinned; bump them with
 `helm search repo <chart> --versions`. The stack Applications have automated

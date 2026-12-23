@@ -57,7 +57,7 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
-          "expr": "histogram_quantile(0.95, sum by (namespace, le) (rate(http_request_duration_seconds_bucket{namespace=~\"audio-toolbox-.*\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (namespace, le) (rate(http_request_duration_highr_seconds_bucket{namespace=~\"audio-toolbox-.*\"}[5m])))",
           "legendFormat": "{{namespace}}"
         }
       ]
