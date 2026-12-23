@@ -1,4 +1,6 @@
-# Prod overrides: HA baseline, autoscaling on CPU, larger limits, pinned tag.
+# Prod overrides: HA baseline, autoscaling on CPU, pinned tag. Sized for the
+# two t4g.medium nodes in production/env.hcl; there is no cluster autoscaler, so
+# maxReplicas stays within what those nodes can schedule.
 image:
   tag: stable
 
@@ -15,8 +17,25 @@ resources:
 autoscaling:
   enabled: true
   minReplicas: 3
-  maxReplicas: 20
+  maxReplicas: 6
   targetCPUUtilizationPercentage: 70
 
 config:
   LOG_LEVEL: info
+
+# Internet-facing ALB provisioned by the AWS Load Balancer Controller (the `alb`
+# Terragrunt stack). Empty host = default rule, so the ALB's own DNS name serves
+# the app directly. `kubectl -n audio-toolbox-prod get ingress` shows the address.
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+  hosts:
+    - host: ""
+      paths:
+        - path: /
+          pathType: Prefix

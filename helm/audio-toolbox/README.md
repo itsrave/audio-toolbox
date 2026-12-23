@@ -36,10 +36,16 @@ replica count, and resource limits:
 | --- | --- | --- | --- | --- |
 | `image.tag` | `""` (→ appVersion) | `latest` | `staging` | `stable` |
 | `replicaCount` | 2 | 1 | 2 | 3 |
-| `autoscaling.enabled` | true | false | true (2–4) | true (3–20) |
+| `autoscaling.enabled` | true | false | true (2-4) | true (3-6) |
 | `podDisruptionBudget.enabled` | true | false | true | true |
+| `ingress.enabled` | false | true (ALB) | true (ALB) | true (ALB) |
 | CPU request/limit | 100m / 500m | 50m / 250m | 100m / 500m | 500m / 1 |
-| Memory request/limit | 256Mi / 512Mi | 128Mi / 256Mi | 256Mi / 512Mi | 512Mi / 1Gi |
+| Memory request/limit | 512Mi / 1Gi | 256Mi / 1Gi | 512Mi / 1Gi | 512Mi / 1Gi |
+
+Every memory limit is 1Gi because a single analysis peaks near 660 MiB (see
+[`docs/architecture.md`](../../docs/architecture.md)); a lower limit gets the
+pod OOM-killed in the middle of a request. The service account name is fixed
+to `audio-toolbox` so the `secrets` stack's IRSA trust policy matches it.
 
 `image.repository` defaults to `audio-toolbox`; point it at the ECR repository
 for the target environment. Secrets do **not** belong in `config` — use a

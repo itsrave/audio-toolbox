@@ -66,13 +66,15 @@ ingress:
           pathType: Prefix
   tls: []
 
+# One analysis peaks near 660 MiB RSS (see docs/architecture.md), so the memory
+# limit must stay above that or the pod is OOM-killed mid-request.
 resources:
   requests:
     cpu: 100m
-    memory: 256Mi
+    memory: 512Mi
   limits:
     cpu: 500m
-    memory: 512Mi
+    memory: 1Gi
 
 autoscaling:
   enabled: true

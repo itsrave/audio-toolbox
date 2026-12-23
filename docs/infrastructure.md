@@ -57,8 +57,9 @@ admin), the control-plane and node IAM roles, one **managed node group** on
 small **Graviton (ARM64)** instances, and the core add-ons (`vpc-cni`,
 `kube-proxy`, `coredns` pinned to one replica). `vpc-cni` runs with **prefix
 delegation** and the node group's kubelet `--max-pods` is raised to match
-(`node_max_pods`, default 110), so a `t4g.small` node can host the full ArgoCD +
-monitoring + app workload instead of hitting the ~11-pod ENI-based ceiling. Node
+(`node_max_pods`, default 110), so pod count is no longer capped by the ENI-based
+ceiling (~11 on `t4g.small`). Memory is the remaining limit, which is why every
+environment runs `t4g.medium` (4 GiB) nodes. Node
 sizing comes from `node_instance_types`, `node_capacity_type` (on-demand/spot),
 and the desired/min/max node counts. It consumes only the `networking` private
 subnets.
@@ -144,11 +145,13 @@ the `eks` cluster: a Deployment (probing `/health`), a Service, an optional
 Ingress, a CPU-based HorizontalPodAutoscaler (default 70%), a
 PodDisruptionBudget, and a ConfigMap for non-secret config. Replicas spread
 across zones and nodes by default (`defaultTopologySpread`); the PDB keeps one
-pod serving through voluntary disruptions and is disabled in single-replica dev. `values-dev.yaml` / `values-prod.yaml` override the image
-tag, replica count, and resource limits. The **dev** and **staging** overlays
-enable an internet-facing ALB Ingress (`scheme: internet-facing`,
-`target-type: ip`, health check `/health`), provisioned by the AWS Load Balancer
-Controller from the `alb` stack; `prod` keeps it disabled. The Ingress must not
+pod serving through voluntary disruptions and is disabled in single-replica dev.
+`values-dev.yaml`, `values-staging.yaml` and `values-prod.yaml` override the
+image tag, replica count, and resource limits (1Gi memory everywhere, since one
+analysis peaks near 660 MiB). All three overlays enable an internet-facing ALB
+Ingress (`scheme: internet-facing`, `target-type: ip`, health check `/health`,
+HTTP only), provisioned by the AWS Load Balancer Controller from the `alb`
+stack. The Ingress must not
 be enabled on a cluster without that controller — it never gets an address,
 stays `Progressing`, and hangs `argocd app wait --health`. Terragrunt provisions
 the cluster; the chart is applied separately:

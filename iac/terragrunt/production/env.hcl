@@ -19,9 +19,10 @@ locals {
 
   ecr_image_tag_mutability = "IMMUTABLE"
 
-  # Compute: minimal EKS (not production-grade yet) on small Graviton nodes.
+  # Compute: minimal EKS (not production-grade yet) on Graviton nodes, sized for
+  # Argo CD, the monitoring stack and 3-6 app replicas at 512Mi each.
   kubernetes_version  = null # EKS default (latest supported); pin e.g. "1.33" to lock
-  node_instance_types = ["t4g.small"]
+  node_instance_types = ["t4g.medium"]
   node_capacity_type  = "ON_DEMAND"
   node_desired_size   = 2
   node_min_size       = 2

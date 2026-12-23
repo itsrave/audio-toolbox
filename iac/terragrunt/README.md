@@ -76,15 +76,23 @@ stack can be planned before anything is applied.
 |---|-----|---------|------|
 | VPC CIDR | `10.0.0.0/16` | `10.1.0.0/16` | `10.2.0.0/16` |
 | NAT gateways | single | single | single (test-reduced) |
-| Node instance type | `t4g.small` | `t4g.small` | `t4g.small` |
+| Node instance type | `t4g.medium` | `t4g.medium` | `t4g.medium` |
 | Capacity type | SPOT | SPOT | ON_DEMAND |
 | Desired / min / max nodes | 1 / 1 / 2 | 1 / 1 / 2 | 2 / 2 / 3 |
 | ECR tag mutability | MUTABLE | MUTABLE | IMMUTABLE |
+| Secret recovery window | 0 days | 0 days | 30 days |
 
 This is a deliberately **minimal, test-grade** cluster in every environment
-(including production). Nodes are small **Graviton (ARM64)** instances; the
-Kubernetes version is left at the EKS default (pin `kubernetes_version` in
-`env.hcl` to lock it).
+(including production). Nodes are **Graviton (ARM64)** `t4g.medium` (4 GiB):
+a 2 GiB `t4g.small` cannot hold Argo CD, the monitoring stack and the app
+together. There is no cluster autoscaler, so `max` nodes is only an upper bound
+for manual scaling. The Kubernetes version is left at the EKS default (pin
+`kubernetes_version` in `env.hcl` to lock it); the cluster's upgrade policy is
+`STANDARD`, so it never moves to paid extended support.
+
+Extra cluster-admin principals come from the `CLUSTER_ADMIN_PRINCIPAL_ARNS`
+environment variable (JSON list), not from `env.hcl`; see
+[`../../SETUP.md`](../../SETUP.md).
 
 ## Usage
 
@@ -94,8 +102,8 @@ account.
 ```sh
 # Plan or apply the whole stack for an environment:
 cd iac/terragrunt/dev
-terragrunt run-all plan
-terragrunt run-all apply
+terragrunt run --all -- plan
+terragrunt run --all -- apply
 
 # Work on a single module:
 cd iac/terragrunt/dev/networking
@@ -103,7 +111,7 @@ terragrunt apply
 
 # Tear an environment down (destroys in reverse dependency order):
 cd iac/terragrunt/dev
-terragrunt run-all destroy
+terragrunt run --all -- destroy
 ```
 
 Swap `dev` for `staging` or `production` to target another environment.
