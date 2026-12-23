@@ -5,6 +5,7 @@ from __future__ import annotations
 from conftest import to_wav_bytes
 from fastapi.testclient import TestClient
 
+import main
 from main import app
 
 client = TestClient(app)
@@ -42,6 +43,15 @@ def test_analyze_rejects_non_audio():
         files={"file": ("junk.txt", b"this is not audio", "text/plain")},
     )
     assert resp.status_code == 400
+
+
+def test_analyze_rejects_oversized_upload(c_major_scale, monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 1024)
+    resp = client.post(
+        "/analyze",
+        files={"file": ("scale.wav", to_wav_bytes(c_major_scale), "audio/wav")},
+    )
+    assert resp.status_code == 413
 
 
 def test_analyze_records_analysis_duration_metric(c_major_scale):

@@ -23,6 +23,12 @@ import numpy as np
 # tempo and key while keeping decode + FFT work cheap.
 SAMPLE_RATE = 22_050
 
+# Only the first few minutes are decoded. Peak memory scales with decoded
+# length, not upload size (a small MP3 can decode to a very long signal), so
+# this cap is what keeps a pod inside its memory limit. Measured peak RSS:
+# ~660 MiB at the cap, ~960 MiB uncapped for a 290 s CD-quality WAV.
+MAX_ANALYSIS_SECONDS = 180.0
+
 PITCH_CLASSES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 # Krumhansl-Kessler key profiles: perceived stability of each scale degree,
@@ -64,7 +70,9 @@ def load_audio(data: bytes, sr: int = SAMPLE_RATE) -> tuple[np.ndarray, int]:
     if not data:
         raise AudioDecodeError("empty audio payload")
     try:
-        y, sr = librosa.load(io.BytesIO(data), sr=sr, mono=True)
+        y, sr = librosa.load(
+            io.BytesIO(data), sr=sr, mono=True, duration=MAX_ANALYSIS_SECONDS
+        )
     except Exception as exc:  # librosa/soundfile/audioread raise assorted types
         raise AudioDecodeError(f"could not decode audio: {exc}") from exc
     if y.size == 0:

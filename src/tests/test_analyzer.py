@@ -71,6 +71,11 @@ class TestAnalyze:
         assert isinstance(d["bpm"], float)
         assert isinstance(d["key"], str)
 
+    def test_decode_is_capped_at_max_analysis_seconds(self, c_major_scale, monkeypatch):
+        monkeypatch.setattr(analyzer, "MAX_ANALYSIS_SECONDS", 1.0)
+        y, sr = analyzer.load_audio(to_wav_bytes(c_major_scale))
+        assert y.size / sr == pytest.approx(1.0, abs=0.01)
+
     def test_analyze_bytes_roundtrip(self, c_major_scale):
         result = analyze_bytes(to_wav_bytes(c_major_scale))
         assert result.tonic == "C"

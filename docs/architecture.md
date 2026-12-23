@@ -26,8 +26,15 @@ signals and keeps the HTTP layer out of the DSP code.
 - Request count and latency come from `prometheus-fastapi-instrumentator`.
 - A dedicated `audio_analysis_duration_seconds` histogram tracks time spent in
   the analyzer (decode + DSP), separate from HTTP overhead.
-- Errors: a bad/undecodable upload maps to `400`; an unexpected DSP failure is
-  logged and mapped to a generic `500` so internals never leak to the client.
+- Errors: a bad/undecodable upload maps to `400`, an upload over
+  `MAX_UPLOAD_BYTES` (50 MiB) to `413`; an unexpected DSP failure is logged and
+  mapped to a generic `500` so internals never leak to the client.
+- `/analyze` is a sync handler, so FastAPI runs it in its threadpool and the
+  event loop (and `/health`) stays responsive during an analysis. A semaphore
+  allows one analysis per process at a time, because each run peaks at several
+  hundred MiB; throughput comes from more replicas, not more threads.
+- Logging level comes from the `LOG_LEVEL` env var (default `INFO`), which the
+  Helm chart sets through its ConfigMap.
 
 ### `/analyze` response shape
 
@@ -50,6 +57,11 @@ The non-`filename` fields come from `AnalysisResult.to_dict()`.
 
 - **Sample rate** — audio is decoded/downsampled to 22.05 kHz (`SAMPLE_RATE`),
   which is plenty for tempo and key while keeping decode + FFT work cheap.
+- **Length cap** — only the first `MAX_ANALYSIS_SECONDS` (180 s) are decoded, so
+  `duration_seconds` reports the analysed length. Peak memory follows decoded
+  length rather than upload size (a small MP3 decodes to a long signal); the cap
+  holds peak RSS near 660 MiB, against ~960 MiB for an uncapped 290 s
+  CD-quality WAV. The chart's memory limits are sized from these numbers.
 - **Tempo** — `estimate_tempo` runs librosa's onset-envelope tempo estimator and
   returns a rounded BPM. Estimators can lock onto a metrical multiple
   (60/120/240), which the tests account for.
@@ -77,4 +89,5 @@ Runtime (`src/requirements.txt`): `fastapi`, `uvicorn[standard]`,
 `python-multipart`, `librosa`, `soundfile`, `numpy`, `prometheus-client`,
 `prometheus-fastapi-instrumentator`.
 
-Dev/test (`src/requirements-dev.txt`): the above plus `pytest` and `httpx`.
+Dev/test (`src/requirements-dev.txt`): the above plus `pytest`, `httpx`,
+`black`, and `isort`.
