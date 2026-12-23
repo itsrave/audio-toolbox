@@ -24,15 +24,4 @@ locals {
   node_desired_size   = 1
   node_min_size       = 1
   node_max_size       = 2
-
-  # IAM principals to grant cluster-admin (kubectl/argocd access). Use IAM
-  # role/user ARNs, NOT the `aws sts get-caller-identity` assumed-role ARN
-  # (arn:aws:sts::...:assumed-role/.../<session>) — EKS access entries reject that
-  # format, and cannot reference an Identity Center user id. An SSO user is
-  # granted via the permission-set role they assume (below); this covers every
-  # user of that permission set. Confirm the exact ARN (it may include a region
-  # segment) with:
-  #   aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/ \
-  #     --query "Roles[?starts_with(RoleName,'AWSReservedSSO_AdministratorAccess')].Arn" --output text
-  cluster_admin_principal_arns = ["arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_AdministratorAccess_0123456789abcdef"]
 }

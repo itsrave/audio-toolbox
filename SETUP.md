@@ -22,6 +22,7 @@ with your 12-digit AWS account ID.
 - [ ] AWS: create one deploy IAM role per environment (`dev`, `staging`, `production`)
 - [ ] GitHub: create Environments `dev`, `staging`, `production`
 - [ ] GitHub: set the `AWS_ROLE_ARN` variable in each environment
+- [ ] GitHub: set `CLUSTER_ADMIN_PRINCIPAL_ARNS` in each environment whose cluster you want `kubectl` access to
 - [ ] GitHub: add the `ARGOCD_REPO_TOKEN` secret **if this repo is private** (Argo CD chart access)
 - [ ] GitHub: add **required reviewers** to `production` (the approval gate)
 - [ ] GitHub: branch protection on `main` requiring the `ci` check
@@ -227,6 +228,18 @@ For each environment add a **variable** (not a secret) named `AWS_ROLE_ARN`:
 | `dev` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-dev` |
 | `staging` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-staging` |
 | `production` | `arn:aws:iam::<ACCOUNT_ID>:role/audio-toolbox-deploy-production` |
+
+Optionally add a second variable, `CLUSTER_ADMIN_PRINCIPAL_ARNS`: a JSON list of
+IAM role or user ARNs that get cluster-admin on that environment's EKS cluster,
+for example
+`["arn:aws:iam::<ACCOUNT_ID>:role/aws-reserved/sso.amazonaws.com/<region>/AWSReservedSSO_AdministratorAccess_<id>"]`.
+Use the IAM role ARN, not the `arn:aws:sts::...:assumed-role/...` session ARN
+that `aws sts get-caller-identity` prints; EKS rejects session ARNs. List SSO
+roles with
+`aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/ --query "Roles[].Arn"`.
+If the variable is unset, only the deploy role can reach the cluster, and any
+entries added earlier are removed on the next deploy. For a local
+`task tf-plan`, export the same value in your shell.
 
 On **`production`** only, enable **Required reviewers** and add the people/team
 who approve production. This is the manual approval gate `cd-production.yml` waits on — the

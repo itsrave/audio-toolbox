@@ -81,6 +81,8 @@ jobs:
 
       - name: Provision the environment (VPC, ECR, EKS)
         working-directory: iac/terragrunt/${{ env.ENVIRONMENT }}
+        env:
+          CLUSTER_ADMIN_PRINCIPAL_ARNS: ${{ vars.CLUSTER_ADMIN_PRINCIPAL_ARNS }}
         run: terragrunt run --all --backend-bootstrap -- apply
 
       - uses: azure/setup-kubectl@v4

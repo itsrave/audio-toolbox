@@ -30,9 +30,12 @@ inputs = {
   node_max_size       = local.env.node_max_size
 
   # Extra IAM principals granted cluster-admin via EKS access entries, so people
-  # can reach the cluster with kubectl/argocd. Optional per env (env.hcl); the
-  # GitHub Actions deploy role already has admin as the cluster creator.
-  cluster_admin_principal_arns = try(local.env.cluster_admin_principal_arns, [])
+  # can reach the cluster with kubectl/argocd. A JSON list in the
+  # CLUSTER_ADMIN_PRINCIPAL_ARNS env var (a GitHub Environment variable in CD),
+  # kept out of git because the ARNs carry the account ID. The deploy role is
+  # already admin as the cluster creator. An unset or empty variable removes
+  # existing extra entries on the next apply.
+  cluster_admin_principal_arns = jsondecode(coalesce(get_env("CLUSTER_ADMIN_PRINCIPAL_ARNS", ""), "[]"))
 
   # Envelope-encrypt Kubernetes secrets with a customer-managed KMS key. Opt-in
   # per env (env.hcl); recommended on for staging/production.

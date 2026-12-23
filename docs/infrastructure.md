@@ -80,9 +80,10 @@ GitHub Actions deploy role) starts with cluster access, so `aws eks
 update-kubeconfig` / `task kubeconfig` alone yields `Unauthorized` for anyone
 else. Grant additional IAM principals cluster-admin (an EKS access entry +
 `AmazonEKSClusterAdminPolicy`) by listing their ARNs in
-`cluster_admin_principal_arns` — set it per environment via
-`cluster_admin_principal_arns` in [`env.hcl`](../iac/terragrunt/dev/env.hcl),
-then re-apply.
+`cluster_admin_principal_arns`. Terragrunt reads them from the
+`CLUSTER_ADMIN_PRINCIPAL_ARNS` environment variable (a JSON list), which CD takes
+from the GitHub Environment variable of the same name; they stay out of git
+because the ARNs contain the account ID. See [`../SETUP.md`](../SETUP.md).
 
 The module now creates the cluster's **IAM OIDC provider** (IRSA), so service
 accounts can assume IAM roles — the AWS Load Balancer Controller (the `alb`
