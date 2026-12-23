@@ -19,12 +19,9 @@ src/tests
 src/requirements-dev.txt
 
 # Infra / docs not needed to build the app image
-terraform
-terragrunt
+iac
 helm
 argocd
-monitoring
-scripts
 docker/docker-compose.yml
 *.md
 .claude

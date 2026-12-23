@@ -27,7 +27,7 @@ task build    # docker build -f docker/Dockerfile -t audio-toolbox:local .
 
 The build context is the repo root; `.dockerignore` keeps the image lean by
 excluding tests, dev requirements, caches, VCS/tooling files, and the
-(planned) infra/monitoring directories.
+`iac/`, `helm/` and `argocd/` directories.
 
 ## Local Compose stack (`docker/docker-compose.yml`)
 
