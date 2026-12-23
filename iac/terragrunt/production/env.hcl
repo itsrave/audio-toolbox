@@ -28,4 +28,8 @@ locals {
   node_max_size       = 3
 
   enable_secrets_encryption = true
+
+  # Argo CD deploys production into audio-toolbox-prod (see argocd/), not into
+  # the name_prefix namespace the secrets module would otherwise assume.
+  app_namespace = "audio-toolbox-prod"
 }

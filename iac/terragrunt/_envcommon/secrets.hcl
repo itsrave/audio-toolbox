@@ -24,4 +24,12 @@ inputs = {
 
   oidc_provider_arn = dependency.eks.outputs.oidc_provider_arn
   oidc_issuer_url   = dependency.eks.outputs.oidc_issuer_url
+
+  # The module defaults the namespace to name_prefix; env.hcl overrides it where
+  # the Argo CD namespace differs (production deploys to audio-toolbox-prod).
+  service_account_namespace = try(local.env.app_namespace, null)
+
+  # A deleted secret keeps its name reserved for the recovery window, so an
+  # environment that is destroyed and re-created needs 0 here.
+  recovery_window_in_days = try(local.env.secrets_recovery_window_in_days, 30)
 }

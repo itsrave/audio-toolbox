@@ -20,7 +20,9 @@ serviceAccount:
   # service account with the role ARN from the `secrets` Terragrunt stack:
   #   eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/audio-toolbox-<env>-secrets-reader
   annotations: {}
-  name: ""
+  # Fixed rather than release-derived: the IRSA trust policy names this exact
+  # service account (system:serviceaccount:<namespace>:audio-toolbox).
+  name: audio-toolbox
 
 # Non-secret application configuration, surfaced to the container as env vars
 # via a ConfigMap. Put secrets in a Secret, never here.

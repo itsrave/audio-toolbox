@@ -18,10 +18,15 @@ Per environment (`dev`, `staging`, `production`):
 - A Secrets Manager secret named `audio-toolbox-<env>/app`, encrypted at rest
   (AWS-managed key by default; opt into a customer-managed KMS key).
 - An IRSA role `audio-toolbox-<env>-secrets-reader` trusting **only** the app's
-  service account (`audio-toolbox` in the `audio-toolbox-<env>` namespace), with
+  service account (`audio-toolbox`, a fixed name set in the chart's
+  `values.yaml`, in the `audio-toolbox-dev`, `-staging` or `-prod` namespace
+  that Argo CD deploys to), with
   a policy allowing `secretsmanager:GetSecretValue` and `DescribeSecret` on
   **that one secret ARN** — nothing wildcarded.
 - Rotation plumbing, disabled (no rotatable credential exists yet).
+- A recovery window of 0 days in dev and staging, so a destroyed environment can
+  be re-created at once (a deleted secret otherwise keeps its name reserved),
+  and the default 30 days in production.
 
 Terraform owns the secret's **metadata only** — never its value. The value is
 put out-of-band, so plaintext never enters state or git.

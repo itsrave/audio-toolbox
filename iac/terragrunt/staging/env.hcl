@@ -24,4 +24,6 @@ locals {
   node_desired_size   = 1
   node_min_size       = 1
   node_max_size       = 2
+
+  secrets_recovery_window_in_days = 0
 }
