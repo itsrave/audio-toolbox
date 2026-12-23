@@ -208,7 +208,9 @@ do not apply them by hand. After building the image and running
    [`../SETUP.md`](../SETUP.md).
 4. `kubectl apply` `project.yaml` and the environment's Application.
 5. `argocd app set … -p image.repository=<ecr-repo> -p image.tag=<sha|version>`
-   to point the chart at the freshly pushed image, then `argocd app sync` /
+   to point the chart at the freshly pushed image (staging and production also
+   pass `--revision <version>`, so the chart is rendered from the release tag
+   rather than from `main`), then `argocd app sync` /
    `argocd app wait`. The CLI runs in `--core` mode (talks to the Kubernetes API
    via the kubeconfig), so no `argocd-server` login is needed.
 

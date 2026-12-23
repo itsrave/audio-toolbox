@@ -35,7 +35,7 @@ env:
 
 jobs:
   deploy:
-    name: Promote and blue/green deploy to production
+    name: Promote and deploy to production
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     environment: production # manual approval gate
@@ -45,16 +45,19 @@ jobs:
           fetch-depth: 0 # need tags to resolve the version from the commit
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
 
+      # The input reaches the shell through env, never through ${{ }} expansion.
       - name: Resolve the release version to promote
         id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ inputs.version }}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
           else
-            VERSION="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"
+            VERSION="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)"
           fi
-          if [ -z "$VERSION" ]; then
-            echo "::error::Could not determine the release version to promote."
+          if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::No valid vX.Y.Z release version to promote."
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -91,11 +94,17 @@ jobs:
         run: terragrunt run --backend-bootstrap -- apply -auto-approve
 
       # Copies the multi-arch manifest instead of rebuilding, so production runs
-      # the identical artifact staging validated.
+      # the identical artifact staging validated. The production repo is
+      # IMMUTABLE, so a re-deploy or rollback of a promoted version skips the copy.
       - name: Promote the staging-validated image to production
         run: |
           REG="${{ steps.ecr.outputs.registry }}"
           VERSION="${{ steps.ver.outputs.version }}"
+          if aws ecr describe-images --repository-name "$PRODUCTION_REPOSITORY" \
+              --image-ids imageTag="$VERSION" >/dev/null 2>&1; then
+            echo "$VERSION is already in $PRODUCTION_REPOSITORY; not copying again."
+            exit 0
+          fi
           docker buildx imagetools create \
             --tag "$REG/$PRODUCTION_REPOSITORY:$VERSION" \
             "$REG/$STAGING_REPOSITORY:$VERSION"
@@ -159,10 +168,12 @@ jobs:
           kubectl apply -f argocd/monitoring/
 
       # The production Application has no automated sync, so this approved
-      # pipeline is its deliberate promotion.
+      # pipeline is its deliberate promotion. --revision renders the chart from
+      # the release tag too, not from whatever main holds today.
       - name: Promote the release through Argo CD
         run: |
           argocd app set "$ARGOCD_APP" --core \
+            --revision "${{ steps.ver.outputs.version }}" \
             -p image.repository="${{ steps.ecr.outputs.registry }}/${{ env.PRODUCTION_REPOSITORY }}" \
             -p image.tag="${{ steps.ver.outputs.version }}"
           argocd app sync "$ARGOCD_APP" --core --timeout 600

@@ -137,10 +137,12 @@ jobs:
           kubectl apply -f argocd/monitoring/
 
       # Staging has no automated sync, so this tag pipeline is its promotion.
+      # --revision renders the chart from the same tag as the image.
       - name: Promote the release through Argo CD
         run: |
           argocd app set "$ARGOCD_APP" --core \
+            --revision "$GITHUB_REF_NAME" \
             -p image.repository="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}" \
-            -p image.tag="${{ github.ref_name }}"
+            -p image.tag="$GITHUB_REF_NAME"
           argocd app sync "$ARGOCD_APP" --core --timeout 600
           argocd app wait "$ARGOCD_APP" --core --sync --health --timeout 600
