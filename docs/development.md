@@ -108,7 +108,7 @@ request to `main`. Jobs run in parallel:
 
 | Job | What it checks |
 | --- | -------------- |
-| `terraform` | `fmt`, `init -backend=false`, `validate`, and `tflint` per module (matrix: networking, ecr, alb, eks) |
+| `terraform` | `fmt`, `init -backend=false`, `validate`, and `tflint` per module (matrix: networking, ecr, eks, alb, secrets) |
 | `hadolint` | Lints `docker/Dockerfile` |
 | `python-lint` | `black --check` + `isort --check-only` on `src/` |
 | `pytest` | Runs the test suite |

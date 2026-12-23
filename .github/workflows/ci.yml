@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [networking, ecr, alb, eks]
+        module: [networking, ecr, eks, alb, secrets]
     defaults:
       run:
         working-directory: iac/terraform/modules/${{ matrix.module }}
@@ -46,11 +46,12 @@ jobs:
 
       - uses: terraform-linters/setup-tflint@v4
         with:
-          tflint_version: latest
+          tflint_version: v0.64.0
 
+      # --init must read the same config, or the AWS ruleset is never installed.
       - name: tflint
         run: |
-          tflint --init
+          tflint --init --config="${GITHUB_WORKSPACE}/iac/terraform/.tflint.hcl"
           tflint --config="${GITHUB_WORKSPACE}/iac/terraform/.tflint.hcl"
 
   hadolint:
@@ -73,8 +74,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install linters
-        run: pip install black isort
+      - name: Install linters (versions pinned in requirements-dev.txt)
+        run: pip install $(grep -E '^(black|isort)==' src/requirements-dev.txt)
 
       - name: black
         run: black --check --diff src
