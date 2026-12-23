@@ -58,6 +58,10 @@ kubectl port-forward svc/audio-toolbox 8080:80
 - **`kubernetes_version` defaults to `null`**, which uses the EKS default
   (latest supported) version. Pin it to a specific minor (e.g. `"1.33"`) to lock
   upgrades.
+- **`upgrade_policy.support_type = "STANDARD"`.** When a version leaves standard
+  support, EKS upgrades the cluster instead of moving it to extended support,
+  which bills the control plane at roughly six times the standard rate. Plan
+  upgrades yourself before that date if you need control over timing.
 - **`node_ami_type` must match the instance architecture.** The defaults pair
   `t4g` (Graviton) with `AL2023_ARM_64_STANDARD`; switch both together to run on
   x86.

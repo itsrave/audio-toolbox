@@ -110,6 +110,12 @@ resource "aws_eks_cluster" "this" {
     bootstrap_cluster_creator_admin_permissions = true
   }
 
+  # EXTENDED support bills the control plane at ~6x the standard rate once a
+  # version leaves standard support. STANDARD auto-upgrades the cluster instead.
+  upgrade_policy {
+    support_type = "STANDARD"
+  }
+
   dynamic "encryption_config" {
     for_each = var.enable_secrets_encryption ? [1] : []
 
